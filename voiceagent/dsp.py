@@ -80,7 +80,7 @@ class SpectralSubtractor:
         self,
         n_fft: int = 512,
         hop: int = 256,
-        alpha: float = 2.0,
+        alpha: float = 0.5,
         beta: float = 0.02,
         smoothing: float = 0.0,
         noise_mode: str = "calibrate",
