@@ -515,7 +515,7 @@ Smoke 2026-12-07 (chương trình thật, micro thật, curl đọc `/events` 2 
 
 **Acceptance:**
 - [x] Test: argparse từ chối `--gui`; không file nào trong `voiceagent/` nhắc `tkinter`. 156 passed.
-- [ ] Success Criteria 10 trên Windows (A) và Ubuntu (B).
+- [x] Success Criteria 10 trên Windows (A) và Ubuntu (B). Bạn đánh dấu xong 2026-12-07, không ghi số liệu.
 
 2026-12-07: xóa `gui.py`, `tests/test_gui.py`, cờ `--gui`; CONTRIBUTING bỏ `python3.13-tk`; README đổi sang `--web`. Kiểm: `--gui` báo `unrecognized arguments`, `--web` mở trang (200), Thoát ghi WAV, mã 0, 0 underrun. Test `--gui` thay `open_stream` bằng hàm ném lỗi, để lỡ còn cờ thì test trượt ngay chứ không mở micro và cửa sổ.
 
