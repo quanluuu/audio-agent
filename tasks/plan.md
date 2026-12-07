@@ -66,7 +66,7 @@ Thứ tự của A: `0 → 5 → 6 → 6b → 14 → 13 → 15 → 16 → 17`. T
 ### Checkpoint 3: Cả chuỗi lọc chạy realtime < 2 ms/khối, STT vẫn đúng khi bật quạt
 
 ### Phase 4: Đánh giá (B)
-- [ ] Task 11: `scripts/evaluate.py`
+- [x] Task 11: `scripts/evaluate.py`
 - [ ] Task 12: Thu dữ liệu, chạy đánh giá, ghi README
 
 ### Checkpoint 4: Tiêu chí 8, 9 của spec đạt (hoặc được bạn duyệt chỉnh)

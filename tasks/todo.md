@@ -210,9 +210,11 @@ So sánh 2026-11-11 (5 câu Success Criteria 4, không lọc, không quạt):
 **Mô tả:** Trộn giọng + ồn ở từng SNR, chạy Pipeline theo khối 256, bù trễ 256 mẫu, tính SNR + STOI trước/sau cho 5 cấu hình trong spec. CLI đọc WAV, kiểm tra mono 16 kHz (sai thì báo lỗi, không resample), in bảng.
 
 **Acceptance:**
-- [ ] Cấu hình "không xử lý": STOI sau = STOI trước (sai số < 0.01); bỏ qua khi thiếu pystoi.
-- [ ] File sai định dạng: lỗi rõ ràng, không traceback.
-- [ ] Bảng in đủ 5 cấu hình × số mức SNR đã truyền.
+- [x] Cấu hình "không xử lý": STOI sau = STOI trước (sai số < 0.01); bỏ qua khi thiếu pystoi.
+- [x] File sai định dạng: lỗi rõ ràng, không traceback.
+- [x] Bảng in đủ 5 cấu hình × số mức SNR đã truyền.
+
+Xong 2026-12-07 (A làm thay B). 141/141 test xanh trên Windows. Bù trễ 256 mẫu chỉ khi bật SS. Phát hiện: band-pass IIR lệch pha, chỉ riêng band-pass trên giọng sạch đã ra SNR −1.2 dB, nên cấu hình 5 không bao giờ đạt "SNR tăng ≥ 5 dB". Bạn chọn: SNR sau so với giọng sạch đã qua cùng band-pass (SPEC đã sửa). Chạy thử trên tín hiệu tổng hợp (họa âm 180 Hz + ồn trắng, không phải giọng thật), ở 5 dB: SS calibrate +9.9 dB, minstat −3.2 dB (minstat coi âm ổn định là ồn), cả chuỗi −3.3 dB. Số thật chờ Task 12.
 
 **Verify:** `python -m pytest -q tests/test_evaluate.py`
 

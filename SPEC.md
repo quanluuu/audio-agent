@@ -312,7 +312,7 @@ Dữ liệu đánh giá do bạn tự thu, dạng WAV mono 16 kHz:
 
 Có thể thu bằng `python -m voiceagent --no-agent` rồi lấy file `_raw.wav`. File sai định dạng sẽ bị script báo lỗi rõ ràng, script không tự resample.
 
-`evaluate.py` trộn giọng với ồn ở từng mức SNR, rồi chạy **cùng `Pipeline` như lúc realtime**, đưa vào từng khối 256 mẫu. Trước khi so với giọng sạch, script bù độ trễ 256 mẫu. Kết quả in ra một bảng: mỗi dòng là một cặp (mức SNR, cấu hình), mỗi cột là SNR và STOI trước/sau. Các cấu hình gồm:
+`evaluate.py` trộn giọng với ồn ở từng mức SNR, rồi chạy **cùng `Pipeline` như lúc realtime**, đưa vào từng khối 256 mẫu. Trước khi so với giọng sạch, script bù độ trễ 256 mẫu của SS (chỉ khi bật SS; bypass không trễ). SNR sau được tính so với giọng sạch đã qua **cùng band-pass** của cấu hình đó, vì band-pass IIR làm lệch pha: chỉ riêng band-pass trên giọng sạch đã đo ra SNR −1.2 dB so với bản gốc (quyết định 2026-12-07). STOI vẫn so với giọng sạch gốc. Kết quả in ra một bảng: mỗi dòng là một cặp (mức SNR, cấu hình), mỗi cột là SNR và STOI trước/sau. Các cấu hình gồm:
 1. Không xử lý
 2. Chỉ SS `calibrate`, `smoothing=0`
 3. Chỉ SS `calibrate`, `smoothing=0.5`
@@ -416,7 +416,7 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
   - `spectrum_column`: trả đúng `rows` mã `#rrggbb`. Sine 1 kHz cho điểm sáng nhất ở hàng ứng với 1 kHz (128 hàng × 62.5 Hz → hàng 16 tính từ dưới). Im lặng cho toàn màu nền. Dưới `floor_db` và trên `ceil_db` bị kẹp, không lỗi.
   - `TurnBridge`: `out` rồi `drain` trả đúng thứ tự. `ask_yes_no` ở luồng phụ chờ đến khi `answer(True)` được gọi ở luồng chính rồi trả `True`. Hết hạn chờ thì trả `False`.
   - Widget Tkinter không có test tự động; kiểm tay theo Success Criteria 10.
-- **evaluate**: với cấu hình "không xử lý", STOI sau bằng STOI trước (sai số < 0.01), chứng minh bù trễ đúng. Bỏ qua khi thiếu pystoi.
+- **evaluate**: với cấu hình "không xử lý", STOI sau bằng STOI trước (sai số < 0.01). SS với `alpha=0` trả lại đúng tín hiệu vào sau khi bù trễ. Chỉ band-pass, ồn 60 dB: SNR sau > 50 dB (pha band-pass không bị tính là ồn). File sai định dạng hoặc không có: mã 2, báo rõ. Test cần pystoi thì bỏ qua khi thiếu pystoi.
 - **Kiểm tra thủ công** (không tự động): xem Success Criteria 4–6.
 
 ## Boundaries
