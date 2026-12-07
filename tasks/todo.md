@@ -501,7 +501,7 @@ Smoke 2026-12-07 (chương trình thật, không key, trình duyệt thay bằng
 
 **Acceptance:**
 - [x] Test `spectrum_levels` như SPEC (128 mức, sine 1 kHz ở hàng 16, im lặng = 0, kẹp). Thêm test `live_events` và luồng `/events` có khung live.
-- [ ] Thủ công Windows: bật quạt, bật/tắt bypass thấy hình "sau lọc" tối nền rõ hơn; trang mở 2 phút: 0 underrun, < 2 ms/khối.
+- [x] Thủ công Windows (bạn xác nhận 2026-12-07): bật quạt, bật/tắt bypass thấy hình "sau lọc" tối nền rõ hơn; trang mở 2 phút: 0 underrun, < 2 ms/khối.
 
 Smoke 2026-12-07 (chương trình thật, micro thật, curl đọc `/events` 2 s): 39 khung `spectrum` (~20/s), 20 khung `meters` (~10/s), 0 underrun, 0.19 ms/khối. Phổ và mức âm tính ngay trong luồng `/events` (không đưa vào queue), nên không có tab nào mở thì không có gì dồn lại. `gui.spectrum_column` dùng lại `spectrum_levels` cho tới Task 26. Sửa kèm: `POST` đọc hết thân (≤ 1 MB) trước khi trả 403/400, vì Windows reset kết nối khi đóng socket còn dữ liệu chưa đọc; `Content-Length` sai → 400.
 
