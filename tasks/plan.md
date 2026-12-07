@@ -96,7 +96,7 @@ Thứ tự của A: `0 → 5 → 6 → 6b → 14 → 13 → 15 → 16 → 17`. T
 Lát dọc như Phase 7: Task 24 chạy được end-to-end (gõ/nói → agent → y/n) trên trình duyệt; Task 25 thêm thanh mức âm + spectrogram; Task 26 gỡ Tkinter khi web đã đủ.
 - [x] Task 24: `web.py` + trang chat: server stdlib, token, `WebSession`, nút nói, y/n, cờ `--web` (A)
 - [x] Task 25: Thanh mức âm + spectrogram qua `/events` (A)
-- [ ] Task 26: Gỡ Tkinter (`--gui`, `gui.py`), nghiệm thu Success Criteria 10 trên web (A, B trên Ubuntu)
+- [x] Task 26: Gỡ Tkinter (`--gui`, `gui.py`), nghiệm thu Success Criteria 10 trên web (A, B trên Ubuntu)
 
 ### Checkpoint 6: Hoàn thành — toàn bộ Success Criteria 1–10 trong SPEC.md (tiêu chí 10 trên web sau Task 26)
 Duyệt một phần 2026-11-12 (tiêu chí 1–7). Còn mở: 8, 9 (Task 11–12 của B); 10 trên Ubuntu (B, Task 22).

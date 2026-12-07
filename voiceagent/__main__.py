@@ -1,4 +1,4 @@
-"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--gui] [--web [--port N]]"""
+"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--web [--port N]]"""
 
 import argparse
 import os
@@ -98,7 +98,6 @@ def main() -> int:
     parser.add_argument("--monitor", action="store_true", help="nghe lại giọng mình qua tai nghe")
     parser.add_argument("--all-filters", action="store_true",
                         help="bật cả band-pass + spectral subtraction (minstat) + noise gate")
-    parser.add_argument("--gui", action="store_true", help="mở cửa sổ (Tkinter) thay cho dòng lệnh")
     parser.add_argument("--web", action="store_true", help="mở giao diện trên trình duyệt (chỉ 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="cổng cho --web (mặc định 8765)")
     args = parser.parse_args()
@@ -107,12 +106,6 @@ def main() -> int:
     if args.list_devices:
         print(sd.query_devices())
         return 0
-    if args.gui:
-        try:
-            import tkinter  # noqa: F401  checked before the stream opens, so nothing needs cleanup
-        except ImportError:
-            print("Thiếu tkinter. Cài: sudo apt install python3.13-tk", file=sys.stderr)
-            return 2
 
     pipeline = Pipeline()
     pipeline.set_monitor(args.monitor or args.no_agent)
@@ -147,8 +140,6 @@ def main() -> int:
 
     if args.web:
         print("Đang chạy giao diện web. Nút Thoát hoặc Ctrl+C để thoát.")
-    elif args.gui:
-        print("Đang chạy cửa sổ. Đóng cửa sổ để thoát.")
     elif args.no_agent:
         print("Đang chạy. Đeo tai nghe để tránh hú. Enter: xem chỉ số, quit: thoát.")
     else:
@@ -165,10 +156,7 @@ def main() -> int:
                 except OSError as e:  # port taken
                     print(f"Không mở được cổng {args.port} ({e}). Thử --port khác.", file=sys.stderr)
                     code = 2
-            elif args.gui:
-                from voiceagent.gui import run_gui
-                run_gui(pipeline, utterance, raw, clean, transcribe, graph, config, transcript)
-            while not (args.gui or args.web):
+            while not args.web:
                 try:
                     line = input("> ").strip()
                 except EOFError:

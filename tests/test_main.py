@@ -59,3 +59,25 @@ def test_enter_with_stt_starts_then_stops_recording(tmp_path):
     assert utterance.started == 1
     assert handle_line("", True, utterance, stt, tmp_path / "t.md", sent.append, out=lambda s: None) is False
     assert sent == [""]  # stop() gave None: too short, listen_turn returns ""
+
+
+def test_gui_flag_is_gone(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["voiceagent", "--gui"])
+    import voiceagent.__main__ as cli
+
+    def no_stream(*a, **k):  # fail fast instead of opening the mic and a window
+        raise AssertionError("--gui was accepted")
+
+    monkeypatch.setattr(cli, "open_stream", no_stream)
+    main = cli.main
+    with pytest.raises(SystemExit) as e:
+        main()
+    assert e.value.code == 2
+
+
+def test_no_tkinter_left_in_the_package():
+    from pathlib import Path
+
+    import voiceagent
+    for path in Path(voiceagent.__file__).parent.glob("*.py"):
+        assert "tkinter" not in path.read_text(encoding="utf-8").lower(), path.name
