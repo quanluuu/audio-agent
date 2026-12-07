@@ -19,7 +19,7 @@ class Params:
     gate_enabled: bool = False
     gate_threshold_db: float = -45.0
     ss_enabled: bool = False
-    alpha: float = 2.0
+    alpha: float = 0.5  # Task 12: 2.0 cost 0.057 STOI on real fan noise; 0.5 keeps STOI within 0.006
     beta: float = 0.02
     smoothing: float = 0.0
     noise_mode: str = "calibrate"

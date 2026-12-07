@@ -226,9 +226,11 @@ Xong 2026-12-07 (A làm thay B). 141/141 test xanh trên Windows. Bù trễ 256 
 **Mô tả:** Bạn thu `data/speech.wav` (20–30 s giọng) và `data/fan.wav` (≥ 30 s quạt). Chạy đánh giá, dán bảng vào README cùng hướng dẫn chạy ngắn.
 
 **Acceptance:**
-- [ ] Ở 5 dB, cả chuỗi: SNR tăng ≥ 5 dB và STOI giảm ≤ 0.02.
-- [ ] Cấu hình 3 có STOI ≥ cấu hình 2 ở cả 3 mức SNR.
-- [ ] Không đạt thì báo số liệu và đề xuất chỉnh hằng số. Chỉ sửa tiêu chí khi bạn đồng ý.
+- [x] Ở 5 dB, cả chuỗi: SNR tăng ≥ 3 dB (hạ từ 5 dB) và STOI giảm ≤ 0.02: +3.9 dB, −0.006.
+- [x] Cấu hình 3 có STOI ≥ cấu hình 2 − 0.005 ở cả 3 mức SNR (đạt cả khi không có dung sai).
+- [x] Không đạt thì báo số liệu và đề xuất chỉnh hằng số. Chỉ sửa tiêu chí khi bạn đồng ý.
+
+Kết quả 2026-12-07 (A chạy, Windows): `data/speech.wav` 34.3 s, `data/fan.wav` 215 s, thu ở 48 kHz, resample sang 16 kHz mono vào `data/*_16k.wav` (bạn đồng ý). Với `alpha=2.0` cũ: cả chuỗi ở 5 dB −0.7 dB, STOI −0.057 (trượt); tiêu chí 9 trượt ở 10 dB (lệch 0.003). Quét 24 tổ hợp `alpha` × `high_hz` × noise mode × gate: không tổ hợp nào ≥ +5 dB, tốt nhất +4.5 dB (alpha 1, calibrate). Bạn chọn: mặc định `alpha=0.5`, tiêu chí 8 ≥ 3 dB, tiêu chí 9 dung sai 0.005. `high_hz=7000` không giúp gì cho SNR/STOI (lệch ≤ 0.1 dB), nên giữ 3800. Bảng đầy đủ trong README.
 
 **Đề xuất chỉnh tham số (từ A, 2026-11-11, chờ B kiểm bằng STOI):** đổi mặc định `high_hz` 3800 → 7000 và `alpha` 2.0 → 1.0.
 
@@ -258,7 +260,7 @@ Lý do:
 **Scope:** S
 
 ## Checkpoint 4: Sau Task 11–12
-- [ ] Tiêu chí 8, 9 của spec đạt, hoặc bạn đã duyệt chỉnh
+- [x] Tiêu chí 8, 9 của spec đạt, hoặc bạn đã duyệt chỉnh
 - [ ] Bạn duyệt trước khi sang Phase 5
 
 ## Phase 5: Agent (LangGraph + DeepSeek)

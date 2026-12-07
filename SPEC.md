@@ -71,7 +71,7 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 2. **Spectral subtraction** (`SpectralSubtractor`): FFT 512 điểm, hop 256 (chồng 50%), cửa sổ sqrt-Hann ở cả phân tích và tổng hợp, ghép lại bằng overlap-add. Độ trễ thêm: 256 mẫu (16 ms). Mỗi khung, với từng bin tần số k:
    - Gain thô: `G[k] = max(1 - alpha·|N[k]| / |X[k]|, beta)`. Cách viết này tương đương `|Y| = max(|X| - alpha·|N|, beta·|X|)`.
    - **Làm mượt gain theo thời gian** để giảm musical noise: `G_s[k] = smoothing·G_s_prev[k] + (1 - smoothing)·G[k]`. Đầu ra: `Y = G_s·X`, giữ nguyên pha của X.
-   - Mặc định `alpha=2.0`, `beta=0.02`, `smoothing=0.5`. `smoothing=0` cho SS gốc, không làm mượt.
+   - Mặc định `alpha=0.5` (đổi từ 2.0 ở Task 12, theo số đo STOI), `beta=0.02`, `smoothing=0.5`. `smoothing=0` cho SS gốc, không làm mượt.
    - `|N|` lấy từ một trong 2 chế độ ước lượng ồn (`noise_mode`):
      - `calibrate` (mặc định): trung bình phổ biên độ trong lúc hiệu chuẩn, người dùng phải im lặng.
      - `minstat`: minimum statistics rút gọn (Martin, 2001). Làm mượt công suất `P[k] = 0.85·P[k] + 0.15·|X[k]|²`. Giữ P của 96 khung gần nhất (≈1.5 s) trong ring buffer. Lấy `P_min[k]` là giá trị nhỏ nhất trong buffer. `|N[k]| = sqrt(bias·P_min[k])`, với `bias=1.5` để bù vì giá trị min luôn thấp hơn trung bình. Ước lượng tự cập nhật liên tục, không cần im lặng. Nhược điểm: âm kéo dài liên tục hơn 1.5 s (tiếng còi, nốt nhạc ngân) bị coi là ồn và bị trừ.
@@ -235,9 +235,9 @@ Agent: Đã mở Notepad.
 
 [Enter] 🎙 đang nghe… [Enter]
 Bạn: còn nghe tiếng quạt rõ quá
-[tool] get_status() -> noise_floor_db=-52, alpha=2.0
-[tool] set_spectral_subtraction(enabled=True, alpha=3.0, beta=0.02, smoothing=0.5)
-Agent: Mình tăng mức trừ ồn từ 2 lên 3. Nếu giọng nghe rè thì báo mình giảm lại.
+[tool] get_status() -> noise_floor_db=-52, alpha=0.5
+[tool] set_spectral_subtraction(enabled=True, alpha=1.0, beta=0.02, smoothing=0.5)
+Agent: Mình tăng mức trừ ồn từ 0.5 lên 1. Nếu giọng nghe rè thì báo mình giảm lại.
 ```
 
 Ngoài phạm vi: GUI ngoài Tkinter (web, Qt, TUI), thanh kéo chỉnh bộ lọc trong GUI (chỉnh qua agent), khử ồn bằng deep learning (Whisper chỉ dùng cho STT), khử vang, nhiều kênh, VAD/tự phát hiện lượt nói, agent nói (TTS, kể cả offline hay qua API), streaming câu trả lời, chế độ thinking của DeepSeek, STT trong graph, nhiều agent/subgraph, checkpointer lưu đĩa (SQLite) hay nhớ qua nhiều phiên, LangSmith/LangGraph Studio, Gmail/Calendar/OAuth, chạy lệnh shell tùy ý, agent tự truy cập web để trả lời, đóng gói phân phối.
@@ -446,11 +446,11 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 6. Với cùng một câu nói đã khử ồn, `--stt whisper` (`small`, CPU) trả chữ trong ≤ 5 s cho câu 5 s. Đây là kiểm tra thủ công, có ghi lại thời gian thực đo.
 7. `quit` hoặc Ctrl+C: dừng stream, ghi WAV + transcript, thoát sạch không traceback.
 8. `scripts/evaluate.py` in bảng đủ 5 cấu hình × 3 mức SNR. Với ồn quạt ở 5 dB, cấu hình 5 (cả chuỗi) phải đạt cả hai điều kiện:
-   - SNR tăng ≥ 5 dB.
+   - SNR tăng ≥ 3 dB (hạ từ 5 dB ngày 2026-12-07: trên bản thu thật, không cấu hình nào đạt 5 dB; tốt nhất +4.5 dB).
    - STOI giảm không quá 0.02 so với không xử lý.
 
    Bảng kết quả được dán vào README. Lưu ý từ paper: SS một kênh thường *không* làm STOI tăng, và có thể làm nhận dạng giọng nói kém đi.
-9. Cấu hình 3 có STOI ≥ cấu hình 2 ở cả 3 mức SNR, tức làm mượt gain không gây hại.
+9. Cấu hình 3 có STOI ≥ STOI cấu hình 2 − 0.005 ở cả 3 mức SNR, tức làm mượt gain không gây hại đáng kể (thêm dung sai 0.005 ngày 2026-12-07).
 10. `--gui` (thủ công, trên cả Windows 11 và Ubuntu 24.04):
    - 6 kịch bản ở tiêu chí 4 chạy được bằng nút nói và hộp y/n.
    - Cửa sổ không đơ khi agent đang nghĩ (kéo, cuộn được), nút nói bị khóa đến khi lượt xong.

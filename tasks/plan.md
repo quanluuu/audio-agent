@@ -67,7 +67,7 @@ Thứ tự của A: `0 → 5 → 6 → 6b → 14 → 13 → 15 → 16 → 17`. T
 
 ### Phase 4: Đánh giá (B)
 - [x] Task 11: `scripts/evaluate.py`
-- [ ] Task 12: Thu dữ liệu, chạy đánh giá, ghi README
+- [x] Task 12: Thu dữ liệu, chạy đánh giá, ghi README
 
 ### Checkpoint 4: Tiêu chí 8, 9 của spec đạt (hoặc được bạn duyệt chỉnh)
 
