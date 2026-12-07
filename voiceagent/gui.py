@@ -7,23 +7,15 @@ import threading
 import numpy as np
 
 from voiceagent.voice import NO_STT, append_transcript, listen_turn
+from voiceagent.web import spectrum_levels
 
-N_FFT = 512
 # dark -> violet -> pink -> yellow; red rises by 1 per step, so every entry is distinct
 PALETTE = [f"#{i:02x}{max(0, 2 * i - 255):02x}{int(255 * math.sin(math.pi * i / 255)):02x}" for i in range(256)]
-_WINDOW = np.hanning(N_FFT + 1)[:-1]  # periodic Hann
-_SCALE = 2 / _WINDOW.sum()  # a full-scale sine reads 0 dB
 
 
 def spectrum_column(samples: np.ndarray, rows: int = 128, floor_db: float = -100.0, ceil_db: float = -20.0) -> list[str]:
     """Colour one spectrogram column from the last 512 samples, bottom (0 Hz) to top (8 kHz at 16 kHz)."""
-    frame = np.zeros(N_FFT, np.float32)
-    tail = samples[-N_FFT:]
-    frame[N_FFT - len(tail):] = tail
-    mag = np.abs(np.fft.rfft(frame * _WINDOW))[:N_FFT // 2] * _SCALE  # drop the Nyquist bin: 256 bins
-    db = 20 * np.log10(mag.reshape(rows, -1).max(axis=1) + 1e-12)  # max keeps a pure tone at full height
-    level = np.clip((db - floor_db) / (ceil_db - floor_db), 0, 1)
-    return [PALETTE[int(v * 255)] for v in level]
+    return [PALETTE[v] for v in spectrum_levels(samples, rows, floor_db, ceil_db)]
 
 
 def talk_state(busy: bool, has_stt: bool) -> str:

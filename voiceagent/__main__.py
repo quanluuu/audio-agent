@@ -157,9 +157,11 @@ def main() -> int:
     try:
         with stream:
             if args.web:
-                from voiceagent.web import WebSession, run_web
+                from voiceagent.web import WebSession, live_events, run_web
+                session = WebSession(utterance, transcribe, reply, transcript)
+                session.live = lambda tick: live_events(pipeline, raw, clean, tick)
                 try:
-                    run_web(WebSession(utterance, transcribe, reply, transcript), args.port, webbrowser.open)
+                    run_web(session, args.port, webbrowser.open)
                 except OSError as e:  # port taken
                     print(f"Không mở được cổng {args.port} ({e}). Thử --port khác.", file=sys.stderr)
                     code = 2

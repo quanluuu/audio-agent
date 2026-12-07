@@ -500,8 +500,10 @@ Smoke 2026-12-07 (chương trình thật, không key, trình duyệt thay bằng
 **Mô tả:** `spectrum_levels` (mức `uint8` thay cho mã màu). `/events` gửi `meters` 10 lần/giây và `spectrum` (2 cột × 128 mức) 20 lần/giây. Trang vẽ 2 `<canvas>` 300 cột với bảng màu 256 mức như bản Tkinter, và 2 thanh mức âm.
 
 **Acceptance:**
-- [ ] Test `spectrum_levels` như SPEC (128 mức, sine 1 kHz ở hàng 16, im lặng = 0, kẹp).
+- [x] Test `spectrum_levels` như SPEC (128 mức, sine 1 kHz ở hàng 16, im lặng = 0, kẹp). Thêm test `live_events` và luồng `/events` có khung live.
 - [ ] Thủ công Windows: bật quạt, bật/tắt bypass thấy hình "sau lọc" tối nền rõ hơn; trang mở 2 phút: 0 underrun, < 2 ms/khối.
+
+Smoke 2026-12-07 (chương trình thật, micro thật, curl đọc `/events` 2 s): 39 khung `spectrum` (~20/s), 20 khung `meters` (~10/s), 0 underrun, 0.19 ms/khối. Phổ và mức âm tính ngay trong luồng `/events` (không đưa vào queue), nên không có tab nào mở thì không có gì dồn lại. `gui.spectrum_column` dùng lại `spectrum_levels` cho tới Task 26. Sửa kèm: `POST` đọc hết thân (≤ 1 MB) trước khi trả 403/400, vì Windows reset kết nối khi đóng socket còn dữ liệu chưa đọc; `Content-Length` sai → 400.
 
 **Verify:** `python -m pytest -q`; thủ công như trên.
 **Dependencies:** Task 24
