@@ -1,33 +1,11 @@
 """Listening (STT) and the session transcript."""
 
-import io
-import os
 from pathlib import Path
 from typing import Callable
 
-from scipy.io import wavfile
-
 DEFAULT_GEMINI_STT_MODEL = "gemini-3.5-flash-lite"  # cheapest stable model with audio input (2026-11)
+NO_STT = "STT đang tắt (xem thông báo lúc khởi động): gõ chữ rồi Enter để gửi."
 GEMINI_PROMPT = "Chép lại nguyên văn lời nói tiếng Việt trong đoạn audio. Không thêm gì khác."
-
-
-def load_whisper():
-    """Load the faster-whisper model once (downloads on first run). Name from WHISPER_MODEL, default small."""
-    from faster_whisper import WhisperModel  # heavy import: keep it out of tests
-    print("đang tải model Whisper…")
-    return WhisperModel(os.environ.get("WHISPER_MODEL") or "small", device="cpu", compute_type="int8")
-
-
-def whisper_transcribe(model) -> Callable[[bytes], str]:
-    """Return transcribe(wav_bytes) -> text, using an already loaded faster-whisper model."""
-
-    def transcribe(wav_bytes: bytes) -> str:
-        # pass samples, not the file: faster-whisper 1.2.1 decodes files via av, and av 19 dropped an arg it uses
-        _, audio = wavfile.read(io.BytesIO(wav_bytes))  # our turns are already 16 kHz mono float32
-        segments, _ = model.transcribe(audio, language="vi")
-        return "".join(s.text for s in segments).strip()
-
-    return transcribe
 
 
 def gemini_transcribe(client, model: str) -> Callable[[bytes], str]:
@@ -42,22 +20,25 @@ def gemini_transcribe(client, model: str) -> Callable[[bytes], str]:
 
 
 def _make_gemini(key: str):
-    from google import genai  # optional backend: a missing package falls back to Whisper
+    from google import genai  # optional package: missing means no STT, typing still works
     return genai.Client(api_key=key)
 
 
-def make_transcriber(backend: str, env, load_whisper=load_whisper, make_gemini=_make_gemini,
-                     out=print) -> Callable[[bytes], str]:
-    """Pick the STT backend for --stt. Gemini without a key or package falls back to Whisper."""
-    if backend == "gemini":
-        try:
-            key = env.get("GEMINI_API_KEY")
-            if not key:
-                raise RuntimeError("thiếu GEMINI_API_KEY")
-            return gemini_transcribe(make_gemini(key), env.get("GEMINI_STT_MODEL") or DEFAULT_GEMINI_STT_MODEL)
-        except Exception as e:
-            out(f"Không dùng được Gemini STT ({e}), chuyển sang Whisper.")
-    return whisper_transcribe(load_whisper())
+def make_transcriber(env, make_gemini=_make_gemini, out=print) -> Callable[[bytes], str] | None:
+    """Return Gemini transcribe(wav_bytes) -> text, or None (with one message) when STT is not usable."""
+    key = env.get("GEMINI_API_KEY")
+    if not key:
+        out("Không có GEMINI_API_KEY (.env hoặc biến môi trường): tắt STT, chỉ gõ chữ được.")
+        return None
+    try:
+        client = make_gemini(key)
+    except ImportError:
+        out("Chưa cài google-genai (pip install -r requirements.txt): tắt STT, chỉ gõ chữ được.")
+        return None
+    except Exception as e:  # only the type: SDK messages could one day echo the key
+        out(f"Không tạo được client Gemini ({type(e).__name__}): tắt STT, chỉ gõ chữ được.")
+        return None
+    return gemini_transcribe(client, env.get("GEMINI_STT_MODEL") or DEFAULT_GEMINI_STT_MODEL)
 
 
 def append_transcript(path, speaker: str, text: str) -> None:
@@ -71,7 +52,7 @@ def listen_turn(wav: bytes | None, transcribe, transcript, out=print) -> str:
         out("Câu quá ngắn, bỏ qua.")
         return ""
     if transcribe is None:
-        out("STT không dùng được, hãy gõ chữ.")
+        out(NO_STT)
         return ""
     out("đang nghe chữ…")
     try:

@@ -1,7 +1,7 @@
 # Implementation Plan: Voice Agent
 
 ## Overview
-Xây theo [SPEC.md](../SPEC.md): trợ lý giọng nói. Bạn nói (push-to-talk) → chuỗi lọc DSP (band-pass → spectral subtraction → noise gate) → STT (`faster-whisper` local mặc định, Gemini tùy chọn qua `--stt`) → DeepSeek Flash trong graph LangGraph + tools (DSP, ghi chú, mở app/web có xác nhận bằng `interrupt()`) → in câu trả lời ra màn hình (agent không nói). Có thêm script đánh giá SNR + STOI. Task chi tiết nằm trong [todo.md](todo.md). Phân công và quy trình Git nằm trong [CONTRIBUTING.md](../CONTRIBUTING.md): **A (Windows)** làm Task 0, 3, 5–6b, 13–17; **B (Ubuntu)** làm Task 7–12 (7–10 đã xong).
+Xây theo [SPEC.md](../SPEC.md): trợ lý giọng nói. Bạn nói (push-to-talk) → chuỗi lọc DSP (band-pass → spectral subtraction → noise gate) → STT bằng Gemini (key của người dùng; bỏ Whisper từ Task 23) → DeepSeek Flash trong graph LangGraph + tools (DSP, ghi chú, mở app/web có xác nhận bằng `interrupt()`) → in câu trả lời ra màn hình (agent không nói). Có thêm script đánh giá SNR + STOI. Task chi tiết nằm trong [todo.md](todo.md). Phân công và quy trình Git nằm trong [CONTRIBUTING.md](../CONTRIBUTING.md): **A (Windows)** làm Task 0, 3, 5–6b, 13–17; **B (Ubuntu)** làm Task 7–12 (7–10 đã xong).
 
 ## Architecture Decisions
 - **Task 0 trước hết.** `SPEC.md` và `CONTRIBUTING.md` đang bị `.gitignore` chặn, nên B chưa có hợp đồng `Pipeline`. Phải đưa lên repo trước khi làm tiếp.
@@ -13,7 +13,7 @@ Xây theo [SPEC.md](../SPEC.md): trợ lý giọng nói. Bạn nói (push-to-tal
 - **Xác nhận nằm ở node riêng, không nằm trong tool.** Resume `interrupt()` chạy lại node từ đầu. Tool nằm sau `interrupt()` sẽ chạy 2 lần.
 - **`actions.py` không phụ thuộc LangGraph.** Test bảo mật (allowlist, URL scheme, path traversal) chạy độc lập.
 - **`Pipeline` là điểm hội tụ duy nhất.** Realtime, đánh giá và agent đều dùng cùng một `Pipeline`.
-- **Phụ thuộc ngoài truyền vào dưới dạng tham số** (model Whisper, client Gemini, model chat, out, ask_yes_no, Popen, webbrowser). Import thư viện nặng hoặc chỉ có trên Windows (`faster_whisper`) nằm trong hàm, để test xanh trên Ubuntu.
+- **Phụ thuộc ngoài truyền vào dưới dạng tham số** (client Gemini, model chat, out, ask_yes_no, Popen, webbrowser). Import thư viện nặng hoặc có thể thiếu (`google.genai`, `tkinter`) nằm trong hàm, để test xanh trên Ubuntu.
 - **TDD mỗi task:** viết test đỏ → code tối thiểu cho xanh → dọn.
 - **Linux chỉ khác ở bảng app (Phase 6).** Mọi phần khác đã dùng thư viện đa nền tảng. Không thêm lớp trừu tượng theo hệ điều hành: `ALLOWED_APPS = WINDOWS_APPS if sys.platform == "win32" else LINUX_APPS`.
 - **GUI làm theo 2 lát dọc (Phase 7):** Task 21 = cửa sổ chat chạy được end-to-end (nói → chữ → agent → y/n); Task 22 = thêm thanh mức âm + spectrogram. Lát 1 dùng được ngay dù chưa có lát 2.
@@ -81,7 +81,7 @@ Thứ tự của A: `0 → 5 → 6 → 6b → 14 → 13 → 15 → 16 → 17`. T
 
 ### Phase 6: Chạy trên Ubuntu 24.04
 - [x] Task 19: Bảng app theo hệ điều hành (`WINDOWS_APPS` / `LINUX_APPS`) (A)
-- [ ] Task 20: Nghiệm thu trên Ubuntu: cài, pytest, Success Criteria 1, 2, 4 (B)
+- [x] Task 20: Nghiệm thu trên Ubuntu: cài, pytest, Success Criteria 1, 2, 4 (B)
 
 ### Checkpoint 5: pytest xanh trên cả 2 hệ, 6 kịch bản chạy tay trên Ubuntu
 
@@ -89,8 +89,11 @@ Thứ tự của A: `0 → 5 → 6 → 6b → 14 → 13 → 15 → 16 → 17`. T
 - [x] Task 21: `TurnBridge` + cửa sổ chat, nút giữ để nói, hộp y/n, cờ `--gui` (A)
 - [ ] Task 22: Thanh mức âm + spectrogram trực tiếp trước/sau lọc (A)
 
+### Phase 8: STT chỉ dùng Gemini
+- [x] Task 23: Gỡ Whisper và cờ `--stt`; không có key thì chỉ gõ chữ (A)
+
 ### Checkpoint 6: Hoàn thành — toàn bộ Success Criteria 1–10 trong SPEC.md
-Duyệt một phần 2026-11-12 (tiêu chí 1–7). Còn mở: 8, 9 (Task 11–12 của B); 10 trên Ubuntu (B).
+Duyệt một phần 2026-11-12 (tiêu chí 1–7). Còn mở: 8, 9 (Task 11–12 của B); 10 trên Ubuntu (B, Task 22).
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
