@@ -2,10 +2,12 @@ import http.client
 import json
 import threading
 
+import numpy as np
 import pytest
 
 from voiceagent.voice import NO_STT
-from voiceagent.web import WebSession, make_server
+from voiceagent.pipeline import Meters
+from voiceagent.web import WebSession, live_events, make_server, spectrum_levels
 
 TOKEN = "t0k"
 
@@ -222,3 +224,57 @@ def test_busy_is_a_conflict(server):
     session.busy = True
     status, data = request(srv, "POST", "/send", json.dumps({"text": "x"}))
     assert status == 409 and "error" in json.loads(data)
+
+
+# --- meters + spectrogram -------------------------------------------------
+
+def sine(freq, amp=0.5, n=512, sr=16000):
+    return (amp * np.sin(2 * np.pi * freq * np.arange(n) / sr)).astype(np.float32)
+
+
+def test_spectrum_levels_shape_and_range():
+    levels = spectrum_levels(sine(1000))
+    assert levels.shape == (128,) and levels.dtype == np.uint8
+
+
+def test_spectrum_levels_puts_1khz_at_row_16_from_bottom():
+    levels = spectrum_levels(sine(1000, amp=0.001))  # -60 dB: below the ceiling
+    assert int(np.argmax(levels)) == 16
+
+
+def test_spectrum_levels_silence_is_zero_and_loud_is_clamped():
+    assert not spectrum_levels(np.zeros(512, np.float32)).any()
+    assert spectrum_levels(sine(1000, amp=100.0))[16] == 255
+    assert spectrum_levels(np.zeros(100, np.float32)).shape == (128,)  # short input is padded
+
+
+class FakePipeline:
+    meters = Meters(input_db=-30.0, output_db=-40.0, process_ms=0.4, underruns=2)
+
+
+def test_live_events_spectrum_every_tick_meters_every_other():
+    raw, clean = [sine(1000, n=256)] * 2, [np.zeros(256, np.float32)] * 2
+    first = dict(live_events(FakePipeline, raw, clean, 0))
+    assert len(first["spectrum"]["raw"]) == 128 and not any(first["spectrum"]["clean"])
+    assert first["meters"] == {"in": -30.0, "out": -40.0, "ms": 0.4, "underruns": 2}
+    assert [kind for kind, _ in live_events(FakePipeline, raw, clean, 1)] == ["spectrum"]
+
+
+def test_live_events_waits_for_two_blocks():
+    assert [kind for kind, _ in live_events(FakePipeline, [np.zeros(256)], [], 0)] == ["meters"]
+
+
+def test_events_stream_carries_live_frames(tmp_path):
+    s, _ = make_session(tmp_path)
+    s.live = lambda tick: [("meters", {"tick": tick})]
+    srv = make_server(s, 0, TOKEN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", f"/events?token={TOKEN}", headers={"Host": f"127.0.0.1:{port}"})
+    stream = conn.getresponse()
+    lines = [stream.readline().decode("utf-8") for _ in range(9)]
+    assert sum(line.startswith("event: meters") for line in lines) >= 2
+    conn.close()
+    srv.shutdown()
+    srv.server_close()

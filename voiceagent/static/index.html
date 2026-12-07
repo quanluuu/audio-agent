@@ -6,7 +6,15 @@
 <title>Voice Agent</title>
 <style>
   :root { color-scheme: light dark; --gap: 8px; }
-  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; height: 100vh; display: grid; grid-template-columns: 1fr auto; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  aside { padding: 12px; border-left: 1px solid #8884; display: flex; flex-direction: column; gap: 6px; }
+  aside h2 { font-size: 13px; font-weight: 600; margin: 4px 0 0; }
+  canvas { width: 300px; height: 128px; background: #000; image-rendering: pixelated; }
+  .meter { display: grid; grid-template-columns: 32px 160px 64px; align-items: center; gap: 6px; font-size: 13px; }
+  .meter meter { width: 160px; }
+  #timing { font-size: 13px; opacity: .8; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; } aside { display: none; } }
   #chat { flex: 1; overflow-y: auto; padding: 12px; margin: 0; list-style: none; }
   #chat li { margin: 2px 0; white-space: pre-wrap; }
   #chat li.ask { display: flex; gap: var(--gap); margin: 4px 0 8px; }
@@ -21,6 +29,7 @@
 </style>
 </head>
 <body>
+<main>
 <ul id="chat" aria-live="polite" aria-label="Hội thoại"></ul>
 <form id="form">
   <label for="text" class="sr">Gõ chữ</label>
@@ -33,6 +42,16 @@
   <span id="status" role="status"></span>
   <button id="quit" type="button">Thoát</button>
 </div>
+</main>
+<aside aria-label="Tín hiệu">
+  <h2 id="raw-title">Trước lọc (0–8 kHz)</h2>
+  <canvas id="raw" width="300" height="128" role="img" aria-labelledby="raw-title"></canvas>
+  <h2 id="clean-title">Sau lọc (0–8 kHz)</h2>
+  <canvas id="clean" width="300" height="128" role="img" aria-labelledby="clean-title"></canvas>
+  <div class="meter"><span>vào</span><meter id="m-in" min="-80" max="0" low="-20" high="-6" optimum="-40" value="-80"></meter><span id="v-in">–</span></div>
+  <div class="meter"><span>ra</span><meter id="m-out" min="-80" max="0" low="-20" high="-6" optimum="-40" value="-80"></meter><span id="v-out">–</span></div>
+  <div id="timing">–</div>
+</aside>
 <script>
 "use strict";
 const token = new URLSearchParams(location.search).get("token");
@@ -122,6 +141,36 @@ events.addEventListener("ask", (e) => {
     row.append(b);
   }
   row.querySelector("button").focus();
+});
+// same palette as the old Tk window: dark -> violet -> pink -> yellow
+const PALETTE = Array.from({ length: 256 }, (_, i) =>
+  [i, Math.max(0, 2 * i - 255), Math.trunc(255 * Math.sin(Math.PI * i / 255))]);
+const scopes = ["raw", "clean"].map((id) => {
+  const ctx = $(id).getContext("2d");
+  return { id, ctx, column: ctx.createImageData(1, 128) };
+});
+let x = 0;
+events.addEventListener("spectrum", (e) => {
+  const data = JSON.parse(e.data);
+  for (const s of scopes) {
+    const levels = data[s.id], px = s.column.data;
+    for (let row = 0; row < 128; row++) {  // levels[0] is 0 Hz: draw it at the bottom
+      const [r, g, b] = PALETTE[levels[row]], o = (127 - row) * 4;
+      px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255;
+    }
+    s.ctx.putImageData(s.column, x, 0);
+    s.ctx.fillStyle = "#fff";
+    s.ctx.fillRect((x + 1) % 300, 0, 1, 128);  // cursor: the next column overwrites it
+  }
+  x = (x + 1) % 300;
+});
+events.addEventListener("meters", (e) => {
+  const m = JSON.parse(e.data);
+  for (const k of ["in", "out"]) {
+    $("m-" + k).value = Math.max(-80, Math.min(0, m[k]));
+    $("v-" + k).textContent = m[k].toFixed(1) + " dB";
+  }
+  $("timing").textContent = `${m.ms.toFixed(2)} ms/khối · ${m.underruns} underrun`;
 });
 events.onerror = () => { if (!ended) $("status").textContent = "mất kết nối, đang thử lại…"; };
 render();

@@ -5,14 +5,45 @@ import json
 import queue
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+import numpy as np
 
 from voiceagent.voice import NO_STT, append_transcript, listen_turn
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 MAX_BODY = 16 * 1024
+N_FFT = 512
+FRAME_S = 0.05  # one spectrogram column per 50 ms; meters every other frame
+_WINDOW = np.hanning(N_FFT + 1)[:-1]  # periodic Hann
+_SCALE = 2 / _WINDOW.sum()  # a full-scale sine reads 0 dB
+
+
+def spectrum_levels(samples: np.ndarray, rows: int = 128, floor_db: float = -100.0, ceil_db: float = -20.0) -> np.ndarray:
+    """One spectrogram column from the last 512 samples as 0-255 levels, bottom (0 Hz) to top (8 kHz at 16 kHz)."""
+    frame = np.zeros(N_FFT, np.float32)
+    tail = samples[-N_FFT:]
+    frame[N_FFT - len(tail):] = tail
+    mag = np.abs(np.fft.rfft(frame * _WINDOW))[:N_FFT // 2] * _SCALE  # drop the Nyquist bin: 256 bins
+    db = 20 * np.log10(mag.reshape(rows, -1).max(axis=1) + 1e-12)  # max keeps a pure tone at full height
+    return (np.clip((db - floor_db) / (ceil_db - floor_db), 0, 1) * 255).astype(np.uint8)
+
+
+def live_events(pipeline, raw: list, clean: list, tick: int) -> list:
+    """Spectrum of both signals every frame, meters every other frame. Reads only list tails the audio thread appends."""
+    events = []
+    raw_tail, clean_tail = raw[-2:], clean[-2:]
+    if len(raw_tail) == 2 and len(clean_tail) == 2:
+        events.append(("spectrum", {"raw": spectrum_levels(np.concatenate(raw_tail)).tolist(),
+                                    "clean": spectrum_levels(np.concatenate(clean_tail)).tolist()}))
+    if tick % 2 == 0:
+        m = pipeline.meters
+        events.append(("meters", {"in": round(m.input_db, 1), "out": round(m.output_db, 1),
+                                  "ms": round(m.process_ms, 2), "underruns": m.underruns}))
+    return events
 
 
 class WebSession:
@@ -26,6 +57,7 @@ class WebSession:
         self.busy = self.recording = False
         self.turn_thread = None
         self.client = 0  # newest /events connection wins
+        self.live = lambda tick: []  # meters + spectrum frames; __main__ binds live_events
         self._lock = threading.Lock()  # busy/recording: two POSTs may arrive at once
         self._asks = {}
         self._ids = itertools.count(1)
@@ -157,31 +189,45 @@ def make_server(session: WebSession, port: int, token: str) -> ThreadingHTTPServ
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            events = [("state", session.state())]
+            events, tick, due = [("state", session.state())], 0, time.monotonic()
             try:
                 while me == session.client and not session.done.is_set():
                     for kind, data in events:
                         self.wfile.write(f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode())
+                    if tick % 300 == 0:
+                        self.wfile.write(b": ping\n\n")  # finds a closed tab even with no live frames
                     self.wfile.flush()
                     try:
-                        events = [session.events.get(timeout=15)]
+                        events = [session.events.get(timeout=max(0.0, due - time.monotonic()))]
                     except queue.Empty:
-                        self.wfile.write(b": ping\n\n")  # finds a closed tab within 15 s
                         events = []
                     if me != session.client:
                         for item in events:  # a newer tab took over: hand the event on
                             session.events.put(item)
+                        break
+                    if time.monotonic() >= due:
+                        # computed here, not queued: with no tab open, nothing piles up
+                        events += session.live(tick)
+                        tick += 1
+                        due = max(due + FRAME_S, time.monotonic())
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # tab closed; the session keeps running
 
         def do_POST(self) -> None:
+            try:
+                length = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                length = -1
+            # read before any refusal: closing with unread bytes makes Windows reset the client's connection
+            raw_body = self.rfile.read(length) if 0 <= length <= 1024 * 1024 else b""
+            if length > 1024 * 1024:
+                self.close_connection = True
             if not self._allowed(self.headers.get("X-Token")):
                 return self._json(403, {"error": "forbidden"})
-            length = int(self.headers.get("Content-Length") or 0)
-            if self.headers.get("Content-Type", "").split(";")[0] != "application/json" or length > MAX_BODY:
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json" or not 0 <= length <= MAX_BODY:
                 return self._json(400, {"error": "cần JSON ≤ 16 KB"})
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
+                body = json.loads(raw_body or b"{}")
                 if not isinstance(body, dict):
                     raise ValueError
                 route = {
