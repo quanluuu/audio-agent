@@ -487,7 +487,7 @@ Quyết định 2026-12-07: micro vẫn ở phía Python; server chỉ dùng th�
 - [x] Test `WebSession` như SPEC (send, talk, bận thì từ chối, không STT, answer đúng/sai id, quit).
 - [x] Test HTTP trên `127.0.0.1` cổng 0: không token/sai token 403, `Host` lạ 403, thân > 16 KB hoặc JSON sai 400, `GET /` có token trả trang, `/events` nhận được sự kiện `chat` sau `POST /send`.
 - [x] `python -m pytest -q` xanh: 157 passed.
-- [ ] Thủ công Windows: `--web`, gõ "Thủ đô của Pháp là gì?", nói 1 câu, "mở notepad" (Đồng ý và Không), Thoát ghi WAV + transcript.
+- [x] Thủ công Windows (bạn xác nhận 2026-12-07): `--web`, gõ "Thủ đô của Pháp là gì?", nói 1 câu, "mở notepad" (Đồng ý và Không), Thoát ghi WAV + transcript.
 
 Smoke 2026-12-07 (chương trình thật, không key, trình duyệt thay bằng `print`, gọi bằng curl): `GET /` có token 200, không token 403; `POST /send` → `/events` nhận `chat` + `state` bận → rảnh; `talk` không STT trả `NO_STT`; `POST /quit` ghi WAV, thoát mã 0, 0 underrun. Lệch spec: `reply(text, out, ask_yes_no)` vẫn in "đang nghĩ…" ra terminal; trang dùng sự kiện `status`.
 
