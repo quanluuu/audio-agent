@@ -476,7 +476,49 @@ Chạy tay trên Windows 2026-11-13 21:50 (`out/20261113-215026_transcript.md`):
 **Files:** `voiceagent/voice.py`, `voiceagent/__main__.py`, `voiceagent/gui.py`, `requirements.txt`, `tests/test_voice.py`, `tests/test_main.py`, `tests/test_gui.py`, `SPEC.md`, `CONTRIBUTING.md`
 **Scope:** M
 
-## Checkpoint 6: Hoàn thành (sau Task 22, 23)
+## Phase 9: Giao diện web (`--web`, thay Tkinter)
+
+Quyết định 2026-12-07: micro vẫn ở phía Python; server chỉ dùng thư viện chuẩn; web thay hẳn Tkinter. Chi tiết ở mục "web" của SPEC.
+
+### Task 24: `web.py` + trang chat chạy end-to-end (A)
+**Mô tả:** Tạo `voiceagent/web.py` (không cần `TurnBridge`: web không có luật luồng chính của Tk). `WebSession(utterance, transcribe, reply, transcript)` xử lý `send`/`talk`/`answer`/`quit`, sinh sự kiện `chat`/`status`/`ask`/`state`. `make_server(session, port, token)`: `ThreadingHTTPServer` ở `127.0.0.1`, kiểm token, `Host`, JSON ≤ 16 KB; `GET /`, `GET /events` (SSE), các `POST`. `voiceagent/static/index.html`: chat, ô chữ + Gửi, nút giữ để nói (chuột, chạm, Space), nút y/n trong chat, nút Thoát; chỉ dùng `textContent`. `__main__`: cờ `--web`, `--port`; in địa chỉ có token, mở trình duyệt; `finally` vẫn ghi WAV.
+
+**Acceptance:**
+- [ ] Test `WebSession` như SPEC (send, talk, bận thì từ chối, không STT, answer đúng/sai id, quit).
+- [ ] Test HTTP trên `127.0.0.1` cổng 0: không token/sai token 403, `Host` lạ 403, thân > 16 KB hoặc JSON sai 400, `GET /` có token trả trang, `/events` nhận được sự kiện `chat` sau `POST /send`.
+- [ ] `python -m pytest -q` xanh.
+- [ ] Thủ công Windows: `--web`, gõ "Thủ đô của Pháp là gì?", nói 1 câu, "mở notepad" (Đồng ý và Không), Thoát ghi WAV + transcript.
+
+**Verify:** `python -m pytest -q`; thủ công như trên.
+**Dependencies:** Task 23
+**Files:** `voiceagent/web.py`, `voiceagent/static/index.html`, `voiceagent/__main__.py`, `tests/test_web.py`
+**Scope:** M
+
+### Task 25: Thanh mức âm + spectrogram trên web (A)
+**Mô tả:** `spectrum_levels` (mức `uint8` thay cho mã màu). `/events` gửi `meters` 10 lần/giây và `spectrum` (2 cột × 128 mức) 20 lần/giây. Trang vẽ 2 `<canvas>` 300 cột với bảng màu 256 mức như bản Tkinter, và 2 thanh mức âm.
+
+**Acceptance:**
+- [ ] Test `spectrum_levels` như SPEC (128 mức, sine 1 kHz ở hàng 16, im lặng = 0, kẹp).
+- [ ] Thủ công Windows: bật quạt, bật/tắt bypass thấy hình "sau lọc" tối nền rõ hơn; trang mở 2 phút: 0 underrun, < 2 ms/khối.
+
+**Verify:** `python -m pytest -q`; thủ công như trên.
+**Dependencies:** Task 24
+**Files:** `voiceagent/web.py`, `voiceagent/static/index.html`, `tests/test_web.py`
+**Scope:** S
+
+### Task 26: Gỡ Tkinter, nghiệm thu web (A, B)
+**Mô tả:** Bỏ cờ `--gui`, xóa `gui.py` (cùng `TurnBridge`, `talk_state`, `spectrum_column`) và `tests/test_gui.py`. Sửa CONTRIBUTING (bỏ `tkinter`, `python3.13-tk`). Không file nào trong `voiceagent/` còn import tkinter.
+
+**Acceptance:**
+- [ ] Test: argparse từ chối `--gui`; không file nào trong `voiceagent/` nhắc `tkinter`.
+- [ ] Success Criteria 10 trên Windows (A) và Ubuntu (B).
+
+**Verify:** `python -m pytest -q`; thủ công Success Criteria 10.
+**Dependencies:** Task 25
+**Files:** `voiceagent/__main__.py`, `voiceagent/gui.py` (xóa), `tests/test_gui.py` (xóa), `tests/test_web.py`, `CONTRIBUTING.md`
+**Scope:** S
+
+## Checkpoint 6: Hoàn thành (sau Task 22, 23, 26)
 - [ ] Toàn bộ Success Criteria 1–10 trong SPEC.md đạt; tiêu chí 1, 4, 10 trên cả Windows 11 và Ubuntu 24.04
 - [ ] `/agent-skills:code-simplify` và ponytail review không còn vấn đề chặn (chạy lại cho Task 18–22)
 - [ ] Sẵn sàng `/agent-skills:ship`

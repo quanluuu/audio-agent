@@ -53,7 +53,7 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 - Gõ chữ rồi Enter: gửi thẳng câu chữ, bỏ qua bước STT. Dùng khi STT nghe sai hoặc khi không có micro.
 - Lệnh `quit`: thoát.
 - Trong lúc agent đang nghĩ hoặc đang nói, chương trình không nhận lượt nói mới.
-- Với `--gui`: nhấn giữ nút "Giữ để nói" để ghi, thả ra để gửi. Ô chữ + nút "Gửi" thay cho gõ chữ. Đóng cửa sổ thay cho `quit`.
+- Với `--web`: nhấn giữ nút "Giữ để nói" để ghi, thả ra để gửi. Ô chữ + nút "Gửi" thay cho gõ chữ. Nút "Thoát" thay cho `quit`.
 
 ### Module (xây theo thứ tự dsp → stream → voice → agent)
 
@@ -63,7 +63,7 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 | stream | Pipeline + tham số dùng chung + đo chỉ số; nối micro/loa bằng `sounddevice`; ghi WAV phiên; thu câu nói theo lượt; monitor bật/tắt | dsp | Pipeline, ghi WAV xong |
 | voice | STT bằng Gemini, transcript | stream | Xong (chỉ Gemini từ Task 23) |
 | agent | LangGraph StateGraph: DeepSeek chat + tools (DSP, ghi chú, mở app/web) + xác nhận bằng `interrupt()`, vòng hội thoại | voice | Xong |
-| gui | Cửa sổ Tkinter tùy chọn (`--gui`): chat, nút nói, hộp y/n, thanh mức âm, spectrogram trực tiếp trước/sau lọc | agent | Chưa |
+| web | Giao diện trình duyệt tùy chọn (`--web`, thay Tkinter từ 2026-12-07): chat, nút nói, y/n, thanh mức âm, spectrogram trực tiếp trước/sau lọc | agent | Chưa |
 
 ### dsp — các bộ lọc (thứ tự trong chuỗi)
 1. **Band-pass** (`BandPass`): Butterworth IIR bậc 4, dạng `sos`, mặc định 100–3800 Hz (dải chứa giọng nói). Dùng `scipy.signal.sosfilt` với state `zi` giữ giữa các khối, để không có tiếng "click" ở ranh giới khối. Không dùng `sosfiltfilt` vì nó cần cả tín hiệu tương lai.
@@ -130,7 +130,7 @@ class Meters:
     - Thiếu key: "Không có GEMINI_API_KEY (.env hoặc biến môi trường): tắt STT, chỉ gõ chữ được."
     - Không import được `google-genai`: "Chưa cài google-genai (pip install -r requirements.txt): tắt STT, chỉ gõ chữ được."
     - Tạo client lỗi: chỉ in tên lớp lỗi, không in nội dung lỗi (có thể chứa key).
-  - Không có STT: CLI nhấn Enter dòng trống thì in `NO_STT` ("STT đang tắt…: gõ chữ rồi Enter để gửi."), không bắt đầu ghi. GUI tắt (disabled) nút giữ để nói suốt phiên, ghi lý do trên nút và trong khung chat. Gõ chữ vẫn gửi được cho agent.
+  - Không có STT: CLI nhấn Enter dòng trống thì in `NO_STT` ("STT đang tắt…: gõ chữ rồi Enter để gửi."), không bắt đầu ghi. Giao diện web khóa nút giữ để nói suốt phiên, ghi lý do cạnh nút và trong khung chat. Gõ chữ vẫn gửi được cho agent.
   - STT lỗi giữa phiên (mạng, key sai, 429, model): in lỗi, bỏ lượt đó, phiên vẫn chạy.
 - Transcript: mỗi lượt ghi 2 dòng `Bạn: …` / `Agent: …` vào `out/<thời gian>_transcript.md`. Lượt gõ chữ ghi `Bạn (gõ): …`.
 
@@ -242,42 +242,51 @@ Bạn: còn nghe tiếng quạt rõ quá
 Agent: Mình tăng mức trừ ồn từ 0.5 lên 1. Nếu giọng nghe rè thì báo mình giảm lại.
 ```
 
-Ngoài phạm vi: GUI ngoài Tkinter (web, Qt, TUI), thanh kéo chỉnh bộ lọc trong GUI (chỉnh qua agent), khử ồn bằng deep learning, STT local/offline (đã bỏ Whisper 2026-11-23), khử vang, nhiều kênh, VAD/tự phát hiện lượt nói, agent nói (TTS, kể cả offline hay qua API), streaming câu trả lời, chế độ thinking của DeepSeek, STT trong graph, nhiều agent/subgraph, checkpointer lưu đĩa (SQLite) hay nhớ qua nhiều phiên, LangSmith/LangGraph Studio, Gmail/Calendar/OAuth, chạy lệnh shell tùy ý, agent tự truy cập web để trả lời, đóng gói phân phối.
+Ngoài phạm vi: giao diện ngoài web (Tkinter, Qt, TUI), mở giao diện web từ máy khác (chỉ `127.0.0.1`), thu micro trong trình duyệt, nhiều tab cùng lúc, thanh kéo chỉnh bộ lọc trong GUI (chỉnh qua agent), khử ồn bằng deep learning, STT local/offline (đã bỏ Whisper 2026-11-23), khử vang, nhiều kênh, VAD/tự phát hiện lượt nói, agent nói (TTS, kể cả offline hay qua API), streaming câu trả lời, chế độ thinking của DeepSeek, STT trong graph, nhiều agent/subgraph, checkpointer lưu đĩa (SQLite) hay nhớ qua nhiều phiên, LangSmith/LangGraph Studio, Gmail/Calendar/OAuth, chạy lệnh shell tùy ý, agent tự truy cập web để trả lời, đóng gói phân phối.
 
-### gui — cửa sổ Tkinter (cờ `--gui`)
-CLI vẫn là mặc định. `--gui` mở một cửa sổ dùng chung `Pipeline`, stream, `listen_turn`, `handle_turn`, transcript và phần ghi WAV khi thoát với CLI; chỉ thay vòng `input()`. Tkinter là thư viện chuẩn, không thêm gói pip (Ubuntu cần `apt install python3.13-tk`).
+### web — giao diện trên trình duyệt (cờ `--web`)
+Thay cửa sổ Tkinter (quyết định 2026-12-07). CLI vẫn là mặc định. `--web` dùng chung `Pipeline`, stream, `listen_turn`, `handle_turn`, transcript và phần ghi WAV khi thoát với CLI; chỉ thay vòng `input()`. Micro và loa vẫn ở phía Python (`sounddevice`), trình duyệt chỉ hiển thị và gửi lệnh. Chỉ dùng thư viện chuẩn (`http.server`, `json`, `secrets`), không thêm gói pip, không có bước build JS.
 
 ```
-┌ Voice Agent ───────────────────────────────┬ Trước lọc ────────────────┐
-│ Bạn: mở notepad giúp mình                  │ ▓▒░░▒▓▓▒░▒▓▒░░▒▓▓▒░  8 kHz│
-│ [tool] open_app(name='notepad') -> {...}   │ ▒░░ ░▒▓▒░░▒░░ ░▒▓▒        │
-│ Agent: Đã mở Notepad.                      ├ Sau lọc ──────────────────┤
-│                                            │ ░  ░▒▓▒░   ░  ░▒▓▒   8 kHz│
-│                                            │     ░▒░       ░▒░         │
-├────────────────────────────────────────────┼───────────────────────────┤
-│ [ gõ chữ...                    ] [Gửi]     │ in  █████░░░ -32 dB       │
-│ [ Giữ để nói ]           đang nghĩ…        │ out ███░░░░░ -41 dB       │
-│                                            │ 0.4 ms/khối · 0 underrun  │
-└────────────────────────────────────────────┴───────────────────────────┘
+┌ Voice Agent (http://127.0.0.1:8765/?token=…) ──┬ Trước lọc ────────────────┐
+│ Bạn: mở notepad giúp mình                      │ ▓▒░░▒▓▓▒░▒▓▒░░▒▓▓▒░  8 kHz│
+│ Agent: Mình sẽ mở Notepad, đồng ý không?       │ ▒░░ ░▒▓▒░░▒░░ ░▒▓▒        │
+│        [ Đồng ý ] [ Không ]                    ├ Sau lọc ──────────────────┤
+│ Agent: Đã mở Notepad.                          │ ░  ░▒▓▒░   ░  ░▒▓▒   8 kHz│
+├────────────────────────────────────────────────┼───────────────────────────┤
+│ [ gõ chữ...                       ] [Gửi]      │ in  █████░░░ -32 dB       │
+│ [ Giữ để nói ]   đang nghĩ…        [Thoát]     │ out ███░░░░░ -41 dB       │
+│                                                │ 0.4 ms/khối · 0 underrun  │
+└────────────────────────────────────────────────┴───────────────────────────┘
 ```
 
-- **Chat:** ô chữ chỉ đọc, hiện mọi dòng mà CLI in (`Bạn:`, `[tool] …`, `Agent: …`, lỗi). Thanh trạng thái hiện "đang nghe…", "đang nghe chữ…", "đang nghĩ…".
-- **Nút nói:** nhấn giữ (`<ButtonPress>`) gọi `utterance.start()`, thả (`<ButtonRelease>`) gọi `utterance.stop()` rồi chạy lượt. Trong lúc một lượt đang chạy, nút nói và nút Gửi bị khóa.
-- **Hộp y/n:** câu hỏi từ `interrupt()` hiện bằng `tkinter.messagebox.askyesno`. Đóng hộp = không.
-- **Thanh mức âm:** đọc `pipeline.meters` 10 lần/giây: mức vào/ra (dB, thang −80…0), ms/khối, số underrun.
-- **Spectrogram trực tiếp:** 2 hình, trước lọc (từ `raw`) và sau lọc (từ `clean`). Mỗi 50 ms lấy 512 mẫu cuối, tính phổ (cửa sổ Hann, `np.fft.rfft`), đổi sang dB (thang −100…−20 dB), vẽ thành 1 cột 128 điểm (0–8 kHz, tần số thấp ở dưới). Hình rộng 300 cột (khoảng 15 s), vẽ vòng tròn có vạch đánh dấu cột hiện tại; không cuộn ảnh. Vẽ bằng `tk.PhotoImage`, không dùng matplotlib.
+- **Chạy:** in địa chỉ có token ra màn hình rồi mở bằng `webbrowser.open`. Cổng từ `--port`, mặc định 8765. Cổng bận thì báo lỗi, thoát mã 2.
+- **Chat:** hiện mọi dòng mà CLI in (`Bạn:`, `[tool] …`, `Agent: …`, lỗi) và trạng thái "đang nghe…", "đang nghe chữ…", "đang nghĩ…".
+- **Nút nói:** nhấn giữ (chuột, chạm, hoặc phím Space khi nút đang được focus) gửi `start`, thả gửi `stop` rồi chạy lượt. Trong lúc một lượt đang chạy, nút nói và nút Gửi bị khóa. Không có STT thì nút nói bị khóa suốt phiên, kèm lý do (`NO_STT`).
+- **y/n:** câu hỏi từ `interrupt()` hiện trong chat với 2 nút "Đồng ý" / "Không". Hết 120 s không trả lời = không.
+- **Thanh mức âm và spectrogram:** như bản Tkinter cũ. Server gửi mức vào/ra, ms/khối, underrun 10 lần/giây, và 1 cột phổ (128 mức 0–255, thang −100…−20 dB) cho mỗi hình 20 lần/giây. Trình duyệt tô màu bằng bảng 256 màu và vẽ lên `<canvas>` 300 cột, vòng tròn có vạch cột hiện tại.
+- **Thoát:** nút "Thoát" hoặc Ctrl+C trong terminal: dừng server, ghi WAV + transcript như CLI. Đóng tab không kết thúc phiên; mở lại đúng địa chỉ có token thì dùng tiếp.
+
+**API (HTTP, JSON):**
+- `GET /` trả trang (`voiceagent/static/index.html`). `GET /events` là luồng Server-Sent Events: `chat`, `status`, `ask` (có `id`), `state` (`busy`, `has_stt`), `meters`, `spectrum`.
+- `POST /send {"text"}`, `POST /talk {"action": "start"|"stop"}`, `POST /answer {"id", "ok"}`, `POST /quit`.
+- shortcut: một client `/events` tại một thời điểm; kết nối mới thay kết nối cũ. Nhiều tab cùng lúc thì nâng lên broadcast.
+
+**Bảo mật** (agent mở được app và trang web, nên trang khác không được điều khiển nó):
+- Chỉ nghe ở `127.0.0.1`, không bao giờ `0.0.0.0`.
+- Token ngẫu nhiên mỗi phiên (`secrets.token_urlsafe(16)`). `GET /` và `/events` nhận token qua query; `POST` nhận qua header `X-Token`. Sai hoặc thiếu token: 403. So token bằng `secrets.compare_digest`.
+- Header `Host` phải là `127.0.0.1:<port>` hoặc `localhost:<port>`, nếu không thì 403 (chặn DNS rebinding).
+- `POST` chỉ nhận `Content-Type: application/json`, thân ≤ 16 KB; JSON sai hoặc thiếu trường: 400. Chữ người dùng gửi lên không bao giờ được chèn vào HTML; trang dùng `textContent`.
 
 **Luồng (threading):**
-- Luồng chính chạy `Tk.mainloop()` và là luồng **duy nhất** chạm vào widget.
-- Mỗi lượt (STT + `handle_turn`) chạy trong một `threading.Thread` riêng, để cửa sổ không bị đơ khi chờ Gemini hay DeepSeek.
-- Lượt gửi chữ ra GUI qua `queue.Queue`; luồng chính lấy ra bằng `root.after(50, …)`.
-- `ask_yes_no` của lượt đặt câu hỏi vào queue rồi chờ câu trả lời. Luồng chính hiện `askyesno` rồi trả kết quả về.
-- Audio callback không đổi, GUI không thêm việc gì vào luồng audio. GUI chỉ đọc `raw[-2:]`/`clean[-2:]` (list chỉ được append, đọc phần đuôi an toàn trong CPython).
+- `ThreadingHTTPServer` chạy trong luồng riêng; luồng chính chờ `quit` hoặc Ctrl+C.
+- Mỗi lượt (STT + `handle_turn`) chạy trong một `threading.Thread` riêng, đẩy chữ và câu hỏi y/n thẳng vào queue sự kiện; luồng `/events` đọc queue đó. Web không có luật "chỉ luồng chính chạm widget", nên không cần `TurnBridge`.
+- Audio callback không đổi. Server chỉ đọc `raw[-2:]`/`clean[-2:]` và `pipeline.meters`.
 
-`voiceagent/gui.py`:
-- `spectrum_column(samples, rows=128, floor_db=-100.0, ceil_db=-20.0) -> list[str]`: hàm thuần, trả `rows` mã màu `"#rrggbb"` từ dưới (0 Hz) lên trên (8 kHz).
-- `TurnBridge`: thuần Python, không import tkinter. `out(text)` và `status(text)` đẩy vào queue; `ask_yes_no()` đẩy câu hỏi rồi chờ trả lời (hết hạn 120 s = không); `answer(ok)` do luồng chính gọi; `drain()` lấy hết tin đang chờ.
-- `run_gui(pipeline, utterance, raw, clean, transcribe, graph, config, transcript)`: import tkinter **bên trong hàm**, dựng cửa sổ, chạy `mainloop()`, trả về khi đóng cửa sổ.
+`voiceagent/web.py`:
+- `spectrum_levels(samples, rows=128, floor_db=-100.0, ceil_db=-20.0) -> np.ndarray`: hàm thuần, trả `rows` mức `uint8` từ dưới (0 Hz) lên trên (8 kHz).
+- `WebSession(utterance, transcribe, reply, transcript)`: xử lý lệnh `send`/`talk`/`answer`/`quit` và sinh sự kiện; `reply(text, out, ask_yes_no)` là lượt chat do `__main__` dựng (gọi `handle_turn`). Không biết gì về HTTP, test được bằng hàm giả.
+- `make_server(session, port, token) -> ThreadingHTTPServer` và `run_web(...)`.
 
 ## Tech Stack
 - Python 3.13
@@ -288,8 +297,8 @@ CLI vẫn là mặc định. `--gui` mở một cửa sổ dùng chung `Pipeline
 - google-genai: Gemini STT, backend STT duy nhất (đã cài)
 - pystoi: chỉ số STOI, chỉ dùng trong script đánh giá (đã cài)
 - pytest (đã cài)
-- Thư viện chuẩn: `tkinter` (chỉ khi `--gui`), `threading`, `queue`, `webbrowser` (Ubuntu mở qua `xdg-open`), `subprocess`, `urllib.parse`, `io`, `wave`
-- Gói hệ thống Ubuntu: `libportaudio2` (cho sounddevice), `python3.13-venv`, `python3.13-tk` (chỉ khi `--gui`)
+- Thư viện chuẩn: `http.server`, `json`, `secrets` (giao diện web), `threading`, `queue`, `webbrowser` (Ubuntu mở qua `xdg-open`), `subprocess`, `urllib.parse`, `io`, `wave`
+- Gói hệ thống Ubuntu: `libportaudio2` (cho sounddevice), `python3.13-venv`
 
 ## Commands
 ```
@@ -298,7 +307,7 @@ Tạo venv:       Windows: python -m venv .venv && .venv\Scripts\activate
 Cài:            pip install -r requirements.txt
 Xem thiết bị:   python -m voiceagent --list-devices
 Chạy đầy đủ:    python -m voiceagent [--input 1] [--output 3] [--monitor]
-Giao diện:      python -m voiceagent --gui [--all-filters]
+Giao diện web:  python -m voiceagent --web [--port 8765] [--all-filters]
 Chỉ DSP:        python -m voiceagent --no-agent      (không cần API key, monitor bật sẵn)
 Biến môi trường (đặt trong .env, key của người dùng):
                  DEEPSEEK_API_KEY (bắt buộc cho chat), DEEPSEEK_MODEL,
@@ -334,7 +343,8 @@ voiceagent/
   voice.py      make_transcriber (Gemini), ghi transcript
   actions.py    WINDOWS_APPS, LINUX_APPS, ALLOWED_APPS (chọn theo sys.platform), open_app, open_url, search_web, save_note, describe_action, ACTION_TOOLS (không import LangGraph)
   agent.py      make_dsp_tools, SYSTEM_PROMPT, AgentState, node llm/confirm/tools, build_graph, handle_turn
-  gui.py        spectrum_column, TurnBridge, run_gui (tkinter chỉ import trong run_gui)
+  web.py        spectrum_levels, TurnBridge, talk_state, WebSession, make_server, run_web
+  static/index.html  trang web (HTML + JS + CSS trong 1 file)
 scripts/
   evaluate.py   đánh giá offline SNR + STOI (import pystoi chỉ ở đây)
 data/           WAV bạn tự thu cho đánh giá (không commit)
@@ -342,7 +352,7 @@ notes/          ghi chú agent lưu (không commit)
 out/            WAV + transcript sinh ra (không commit)
 tests/
   test_dsp.py, test_pipeline.py, test_audio.py, test_voice.py,
-  test_actions.py, test_agent.py, test_gui.py, test_evaluate.py
+  test_actions.py, test_agent.py, test_web.py, test_evaluate.py
 requirements.txt
 ```
 `dsp.py`, `pipeline.py`, `actions.py` và phần lõi `agent.py` không phụ thuộc phần cứng hay mạng. Client DeepSeek, client Gemini, `subprocess` và `webbrowser` được truyền vào dưới dạng tham số, nên test thay được bằng hàm giả.
@@ -416,15 +426,16 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
     - Model luôn trả tool call: `handle_turn` bắt `GraphRecursionError` và in câu dự phòng.
     - Hai lượt cùng `thread_id`: lượt 2 thấy message của lượt 1.
   - `handle_turn` với transcribe/graph/out/ask_yes_no giả: STT trả rỗng thì không gọi chat; có chữ thì chat rồi in đúng câu trả lời và ghi transcript; chat ném lỗi mạng thì báo lỗi, phiên vẫn chạy.
-- **gui** (không mở cửa sổ, không cần màn hình, không import tkinter):
-  - `spectrum_column`: trả đúng `rows` mã `#rrggbb`. Sine 1 kHz cho điểm sáng nhất ở hàng ứng với 1 kHz (128 hàng × 62.5 Hz → hàng 16 tính từ dưới). Im lặng cho toàn màu nền. Dưới `floor_db` và trên `ceil_db` bị kẹp, không lỗi.
-  - `TurnBridge`: `out` rồi `drain` trả đúng thứ tự. `ask_yes_no` ở luồng phụ chờ đến khi `answer(True)` được gọi ở luồng chính rồi trả `True`. Hết hạn chờ thì trả `False`.
-  - Widget Tkinter không có test tự động; kiểm tay theo Success Criteria 10.
+- **web** (không mở trình duyệt; server thật chỉ nghe `127.0.0.1` cổng 0 trong test):
+  - `spectrum_levels`: trả đúng `rows` mức `uint8`. Sine 1 kHz sáng nhất ở hàng 16 tính từ dưới. Im lặng cho toàn 0. Ngoài [floor, ceil] bị kẹp, không lỗi.
+  - `WebSession` (graph, transcribe, utterance giả): `send` chạy lượt và ghi transcript `Bạn (gõ)`; `talk start/stop` gọi `utterance` rồi `listen_turn`; lệnh mới khi đang bận bị từ chối; không có STT thì `talk` bị từ chối với `NO_STT`; `answer` đúng `id` trả lời câu hỏi, sai `id` bị bỏ qua.
+  - HTTP: thiếu/sai token → 403; `Host` lạ → 403; thân quá 16 KB hoặc JSON sai → 400; `GET /` có token trả trang; server không bao giờ bind ngoài `127.0.0.1`.
+  - Trang web không có test tự động; kiểm tay theo Success Criteria 10.
 - **evaluate**: với cấu hình "không xử lý", STOI sau bằng STOI trước (sai số < 0.01). SS với `alpha=0` trả lại đúng tín hiệu vào sau khi bù trễ. Chỉ band-pass, ồn 60 dB: SNR sau > 50 dB (pha band-pass không bị tính là ồn). File sai định dạng hoặc không có: mã 2, báo rõ. Test cần pystoi thì bỏ qua khi thiếu pystoi.
 - **Kiểm tra thủ công** (không tự động): xem Success Criteria 4–6.
 
 ## Boundaries
-- Always: viết test trước (TDD); chạy `python -m pytest -q` trước khi báo xong một task; giữ code chạy được trên cả Windows và Ubuntu (phần riêng theo hệ chỉ nằm ở bảng app trong `actions.py`); giữ `dsp.py`/`pipeline.py` không có I/O, mạng, print; giữ audio callback không chặn (không lock lâu, không gọi mạng, không STT); hỏi xác nhận trước mọi hành động ngoài; trong GUI chỉ luồng chính chạm widget, STT và chat luôn chạy ở luồng phụ.
+- Always: viết test trước (TDD); chạy `python -m pytest -q` trước khi báo xong một task; giữ code chạy được trên cả Windows và Ubuntu (phần riêng theo hệ chỉ nằm ở bảng app trong `actions.py`); giữ `dsp.py`/`pipeline.py` không có I/O, mạng, print; giữ audio callback không chặn (không lock lâu, không gọi mạng, không STT); hỏi xác nhận trước mọi hành động ngoài; trong giao diện web, STT và chat luôn chạy ở luồng phụ; server chỉ nghe `127.0.0.1` và luôn kiểm token.
 - Ask first: thêm dependency ngoài danh sách trên; đổi thứ tự chuỗi lọc; đổi sample rate hay blocksize; thêm tool mới cho agent; thêm app vào `ALLOWED_APPS`; đổi model mặc định (DeepSeek, Gemini); thêm lại STT local hay backend STT khác; bật thinking mode của DeepSeek.
 - Never: commit API key hay `.env`; in hoặc ghi key ra màn hình, log, transcript; đặt sẵn key trong code; commit file WAV, `data/`, `notes/`, `out/`, model đã tải (`models/`); dùng SNR làm thước đo duy nhất (phải xem kèm STOI); gọi DeepSeek, Gemini thật, mở app hay mở trình duyệt thật trong test; chạy lệnh qua shell hay chạy exe ngoài `ALLOWED_APPS`; tìm file chạy qua `PATH`; ghi file ngoài `notes/` và `out/`; tự ý clip hay resample mà không báo.
 
@@ -455,12 +466,13 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 
    Bảng kết quả được dán vào README. Lưu ý từ paper: SS một kênh thường *không* làm STOI tăng, và có thể làm nhận dạng giọng nói kém đi.
 9. Cấu hình 3 có STOI ≥ STOI cấu hình 2 − 0.005 ở cả 3 mức SNR, tức làm mượt gain không gây hại đáng kể (thêm dung sai 0.005 ngày 2026-12-07).
-10. `--gui` (thủ công, trên cả Windows 11 và Ubuntu 24.04):
-   - 6 kịch bản ở tiêu chí 4 chạy được bằng nút nói và hộp y/n.
-   - Cửa sổ không đơ khi agent đang nghĩ (kéo, cuộn được), nút nói bị khóa đến khi lượt xong.
+10. `--web` (thủ công, trên cả Windows 11 và Ubuntu 24.04, trình duyệt Chrome hoặc Firefox):
+   - 6 kịch bản ở tiêu chí 4 chạy được bằng nút nói và nút y/n.
+   - Trang không đơ khi agent đang nghĩ (cuộn được), nút nói bị khóa đến khi lượt xong. Nút nói dùng được bằng phím Space.
+   - Mở địa chỉ không có token, hoặc gửi `POST` từ trang khác: bị từ chối (403).
    - Bật quạt, bật bypass rồi tắt bypass: spectrogram "sau lọc" nhìn rõ nền tối đi so với "trước lọc".
-   - Để cửa sổ mở 2 phút: Meters vẫn 0 underrun, < 2 ms/khối.
-   - Đóng cửa sổ: ghi WAV + transcript, thoát sạch không traceback.
+   - Để trang mở 2 phút: Meters vẫn 0 underrun, < 2 ms/khối.
+   - Nút "Thoát" hoặc Ctrl+C: ghi WAV + transcript, thoát sạch không traceback.
 
 ## Rủi ro
 | Rủi ro | Mức | Cách xử lý |
@@ -476,9 +488,9 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 | Nhầm lẫn khi resume `interrupt()`: node chạy lại từ đầu | Med | Node `confirm` không có tác dụng phụ. Có test 2 tool hành động trong một `AIMessage` để bắt lỗi chạy 2 lần. |
 | SS làm STT nhận dạng *kém* đi (paper ghi nhận SS làm tăng WER) | Med | Tool `set_bypass` cho phép so sánh ngay trong phiên. Open Question 5 đề xuất đo thêm bằng Gemini. |
 | Tổng độ trễ một lượt (STT + chat) vài giây | Med | Chấp nhận cho mục đích học. In "đang nghe chữ…" và "đang nghĩ…" để biết chương trình không bị treo. |
-| Gọi widget Tkinter từ luồng phụ làm treo hoặc crash (nhất là trên Linux) | Med | Chỉ luồng chính chạm widget; luồng phụ chỉ dùng `TurnBridge` (queue). |
+| Trang web khác (hoặc DNS rebinding) gửi lệnh tới server local, mở app thay người dùng | High | Chỉ nghe `127.0.0.1`, token mỗi phiên, kiểm `Host`, y/n vẫn bắt buộc cho mọi hành động ngoài. Có test 403. |
 | Vẽ spectrogram tốn CPU, giành GIL làm luồng audio underrun | Med | Chỉ 1 FFT 512 điểm × 2 hình mỗi 50 ms, vẽ 1 cột/lần. Kiểm Meters ở tiêu chí 10. |
-| Ubuntu thiếu `python3.13-tk` | Low | `--gui` bắt `ImportError`, in lệnh `apt` cần chạy rồi thoát; CLI vẫn chạy. |
+| Server HTTP và luồng `/events` giành GIL làm luồng audio underrun | Med | Gửi tối đa 20 cột phổ/giây, không xử lý nặng trong handler. Kiểm Meters ở tiêu chí 10. |
 | Nhận dạng sai dẫn tới hành động sai | Med | Luôn xác nhận y/n bằng bàn phím, có danh sách cho phép, không có shell. |
 
 ## Open Questions
