@@ -6,7 +6,7 @@ import threading
 
 import numpy as np
 
-from voiceagent.voice import append_transcript, listen_turn
+from voiceagent.voice import NO_STT, append_transcript, listen_turn
 
 N_FFT = 512
 # dark -> violet -> pink -> yellow; red rises by 1 per step, so every entry is distinct
@@ -24,6 +24,11 @@ def spectrum_column(samples: np.ndarray, rows: int = 128, floor_db: float = -100
     db = 20 * np.log10(mag.reshape(rows, -1).max(axis=1) + 1e-12)  # max keeps a pure tone at full height
     level = np.clip((db - floor_db) / (ceil_db - floor_db), 0, 1)
     return [PALETTE[int(v * 255)] for v in level]
+
+
+def talk_state(busy: bool, has_stt: bool) -> str:
+    """Tk state of the talk button: off while a turn runs, and for the whole session without STT."""
+    return "normal" if has_stt and not busy else "disabled"
 
 
 class TurnBridge:
@@ -115,8 +120,8 @@ def run_gui(pipeline, utterance, raw: list, clean: list, transcribe, graph, conf
 
     def set_busy(busy: bool, label: str = "") -> None:
         state["busy"] = busy
-        for button in (send, talk):
-            button.configure(state="disabled" if busy else "normal")
+        send.configure(state="disabled" if busy else "normal")
+        talk.configure(state=talk_state(busy, transcribe is not None))
         status.configure(text=label)
 
     def turn(wav=None, text=None) -> None:  # worker thread: never touch widgets here
@@ -144,7 +149,7 @@ def run_gui(pipeline, utterance, raw: list, clean: list, transcribe, graph, conf
         start_turn(text=text)
 
     def on_press(_event) -> None:
-        if state["busy"]:
+        if state["busy"] or transcribe is None:
             return
         utterance.start()
         state["recording"] = True
@@ -190,6 +195,9 @@ def run_gui(pipeline, utterance, raw: list, clean: list, transcribe, graph, conf
     entry.bind("<Return>", on_send)
     talk.bind("<ButtonPress-1>", on_press)
     talk.bind("<ButtonRelease-1>", on_release)
+    if transcribe is None:
+        talk.configure(state="disabled", text="Giữ để nói (tắt: không có STT)")
+        show(NO_STT)
     if graph is None:
         show("Agent chưa chạy (thiếu DEEPSEEK_API_KEY hoặc --no-agent): chỉ có STT + transcript.")
     entry.focus_set()

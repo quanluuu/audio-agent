@@ -77,7 +77,7 @@ Chạy thử trên Ubuntu: `python -m voiceagent --list-devices` để xem số 
 **Cả hai:** tạo file `.env` ở thư mục dự án (đã nằm trong `.gitignore`):
 ```
 DEEPSEEK_API_KEY=...
-GEMINI_API_KEY=...        # chỉ cần khi chạy --stt gemini
+GEMINI_API_KEY=...        # key của bạn; thiếu thì chỉ gõ chữ được
 ```
 
 Mỗi lần mở terminal mới, kích hoạt lại `.venv` trước khi chạy code.
@@ -139,7 +139,7 @@ Scope là tên module: `dsp`, `pipeline`, `audio`, `voice`, `actions`, `agent`, 
 - Mở file văn bản luôn ghi `encoding="utf-8"`. Mặc định của Windows không phải UTF-8, tiếng Việt sẽ lỗi.
 - Phần khác nhau theo hệ điều hành chỉ nằm ở bảng app trong `actions.py`: `WINDOWS_APPS` và `LINUX_APPS`, chọn bằng `sys.platform`. Bảng chỉ chứa đường dẫn tuyệt đối, không tra `PATH`. Thêm app vào bảng nào cũng phải hỏi người kia.
 - Test chỉ dùng tên app có ở cả 2 bảng (`notepad`, `calculator`). `Popen` và `webbrowser.open` luôn được thay bằng hàm giả.
-- Thư viện nặng hoặc có thể thiếu (`faster_whisper`, `google.genai`, `tkinter`) chỉ import *bên trong hàm*. Nhờ vậy `python -m pytest -q` xanh trên cả 2 máy mà không cần màn hình.
+- Thư viện nặng hoặc có thể thiếu (`google.genai`, `tkinter`) chỉ import *bên trong hàm*. Nhờ vậy `python -m pytest -q` xanh trên cả 2 máy mà không cần màn hình.
 - Test không được cần micro, loa, mạng hay API key.
 - Line ending do `.gitattributes` lo (LF cho mọi file văn bản), không cần chỉnh gì thêm.
 

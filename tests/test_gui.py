@@ -5,7 +5,7 @@ import threading
 
 import numpy as np
 
-from voiceagent.gui import PALETTE, TurnBridge, spectrum_column
+from voiceagent.gui import PALETTE, TurnBridge, spectrum_column, talk_state
 
 
 def test_out_and_done_drain_in_order():
@@ -70,3 +70,9 @@ def test_spectrum_column_silence_is_background_and_loud_is_clamped():
 
 def test_spectrum_column_pads_short_input():
     assert len(spectrum_column(np.zeros(100, np.float32))) == 128
+
+
+def test_talk_button_stays_off_without_stt():
+    assert talk_state(busy=False, has_stt=False) == "disabled"
+    assert talk_state(busy=True, has_stt=True) == "disabled"
+    assert talk_state(busy=False, has_stt=True) == "normal"

@@ -1,4 +1,4 @@
-"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--stt whisper|gemini] [--gui]"""
+"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--gui]"""
 
 import argparse
 import os
@@ -11,7 +11,7 @@ import sounddevice as sd
 from voiceagent.actions import ACTION_TOOLS
 from voiceagent.audio import UtteranceRecorder, open_stream, save_recording
 from voiceagent.pipeline import Pipeline
-from voiceagent.voice import append_transcript, listen_turn, make_transcriber
+from voiceagent.voice import NO_STT, append_transcript, listen_turn, make_transcriber
 
 
 def format_status(pipeline: Pipeline) -> str:
@@ -56,6 +56,23 @@ def ask_yes_no() -> bool:
         print("Gõ y hoặc n.")
 
 
+def handle_line(line: str, recording: bool, utterance, transcribe, transcript, reply, out=print) -> bool:
+    """One CLI line: typed text goes to the agent, an empty line starts/stops a spoken turn. Returns recording."""
+    if line:
+        append_transcript(transcript, "Bạn (gõ)", line)
+        reply(line)
+        return recording
+    if transcribe is None:
+        out(NO_STT)
+        return False
+    if not recording:
+        utterance.start()
+        out("🎙 đang nghe… (Enter để dừng)")
+        return True
+    reply(listen_turn(utterance.stop(), transcribe, transcript, out=out))
+    return False
+
+
 def make_agent(pipeline: Pipeline, env):
     """Build the chat graph, or return None (with a message) when DeepSeek is not usable."""
     if not env.get("DEEPSEEK_API_KEY"):
@@ -80,8 +97,6 @@ def main() -> int:
     parser.add_argument("--monitor", action="store_true", help="nghe lại giọng mình qua tai nghe")
     parser.add_argument("--all-filters", action="store_true",
                         help="bật cả band-pass + spectral subtraction (minstat) + noise gate")
-    parser.add_argument("--stt", choices=["whisper", "gemini"], default="whisper",
-                        help="nhận dạng giọng: whisper (local, mặc định) hoặc gemini (cần GEMINI_API_KEY)")
     parser.add_argument("--gui", action="store_true", help="mở cửa sổ (Tkinter) thay cho dòng lệnh")
     args = parser.parse_args()
     load_env()
@@ -114,10 +129,7 @@ def main() -> int:
     transcript.parent.mkdir(exist_ok=True)
     transcribe, graph = None, None
     if not args.no_agent:
-        try:
-            transcribe = make_transcriber(args.stt, os.environ)
-        except Exception as e:  # no wheel, no network on first download: still usable by typing
-            print(f"Không tải được model Whisper ({e}). Vẫn gõ chữ được.")
+        transcribe = make_transcriber(os.environ)
         graph = make_agent(pipeline, os.environ)
     # memory lives in the checkpointer under one thread per session; 16 steps ~ 5 llm/confirm/tools rounds
     config = {"configurable": {"thread_id": stamp}, "recursion_limit": 16}
@@ -151,16 +163,8 @@ def main() -> int:
                     break
                 if args.no_agent or line.lower() == "status":
                     print(format_status(pipeline))
-                elif line:
-                    append_transcript(transcript, "Bạn (gõ)", line)
-                    reply(line)
-                elif not recording:
-                    utterance.start()
-                    recording = True
-                    print("🎙 đang nghe… (Enter để dừng)")
                 else:
-                    recording = False
-                    reply(listen_turn(utterance.stop(), transcribe, transcript))
+                    recording = handle_line(line, recording, utterance, transcribe, transcript, reply)
     except KeyboardInterrupt:
         print()
     finally:

@@ -2,7 +2,7 @@
 
 Mỗi task theo TDD: viết test đỏ → code tối thiểu cho xanh → dọn code. Lệnh test chung: `python -m pytest -q`.
 
-Hướng đã chốt: STT (`faster-whisper` mặc định, Gemini tùy chọn) → DeepSeek Flash trong graph LangGraph → in câu trả lời ra màn hình. Agent không nói (không TTS), không dùng Gemini Live.
+Hướng đã chốt: STT bằng Gemini (bỏ Whisper 2026-11-23, Task 23) → DeepSeek Flash trong graph LangGraph → in câu trả lời ra màn hình. Agent không nói (không TTS), không dùng Gemini Live.
 
 ## Phase 0: Đồng bộ spec
 
@@ -389,10 +389,12 @@ B xác nhận 2026-11-13: `/usr/bin/gnome-text-editor`, `/usr/bin/gnome-calculat
 **Mô tả:** B làm theo phần Commands của SPEC trên máy Ubuntu 24.04: `apt install libportaudio2 python3.13-venv`, tạo venv, `pip install -r requirements.txt`, tạo `.env`. Sửa lỗi riêng của Linux nếu gặp (báo A nếu nằm ở code của A).
 
 **Acceptance:**
-- [ ] `python -m pytest -q` xanh trên Ubuntu (Success Criteria 1).
-- [ ] `--no-agent` 2 phút: 0 underrun, < 2 ms/khối (Success Criteria 2). Ghi tên thiết bị `--input`/`--output` đã dùng.
-- [ ] 6 kịch bản Success Criteria 4 bằng giọng nói. "Mở Notepad" mở GNOME Text Editor; "Mở Paint" bị báo không có app.
-- [ ] `quit` và Ctrl+C ghi WAV + transcript.
+- [x] `python -m pytest -q` xanh trên Ubuntu (Success Criteria 1).
+- [x] `--no-agent` 2 phút: 0 underrun, < 2 ms/khối (Success Criteria 2). Ghi tên thiết bị `--input`/`--output` đã dùng.
+- [x] 6 kịch bản Success Criteria 4 bằng giọng nói. "Mở Notepad" mở GNOME Text Editor; "Mở Paint" bị báo không có app.
+- [x] `quit` và Ctrl+C ghi WAV + transcript.
+
+2026-12-07: bạn đánh dấu xong, không ghi số liệu (ngày chạy, underrun, ms/khối, tên thiết bị).
 
 **Verify:** thủ công trên Ubuntu, ghi kết quả vào mục này.
 **Dependencies:** Task 19
@@ -400,9 +402,9 @@ B xác nhận 2026-11-13: `/usr/bin/gnome-text-editor`, `/usr/bin/gnome-calculat
 **Scope:** S
 
 ## Checkpoint 5: Sau Task 19–20
-- [ ] pytest xanh trên Windows 11 và Ubuntu 24.04
-- [ ] B chạy được 6 kịch bản trên Ubuntu
-- [ ] Bạn duyệt trước khi sang Phase 7
+- [x] pytest xanh trên Windows 11 và Ubuntu 24.04
+- [x] B chạy được 6 kịch bản trên Ubuntu
+- [x] Bạn duyệt trước khi sang Phase 7
 
 ## Phase 7: Giao diện Tkinter (`--gui`)
 
@@ -448,7 +450,29 @@ Chạy tay trên Windows 2026-11-13 21:50 (`out/20261113-215026_transcript.md`):
 **Files:** `voiceagent/gui.py`, `tests/test_gui.py`
 **Scope:** M
 
-## Checkpoint 6: Hoàn thành (sau Task 22)
+## Phase 8: STT chỉ dùng Gemini
+
+### Task 23: Gỡ Whisper, không có key thì chỉ gõ chữ (A)
+**Mô tả:** Theo SPEC (quyết định 2026-11-23): bỏ `load_whisper`, `whisper_transcribe`, cờ `--stt`, `faster-whisper` và `ctranslate2` khỏi `requirements.txt`. `make_transcriber(env, make_gemini, out)` trả hàm Gemini hoặc `None`, in một thông báo đúng nguyên nhân (thiếu key / thiếu `google-genai` / tạo client lỗi, chỉ in tên lớp lỗi), không bao giờ in key. Vòng CLI tách ra `handle_line`: không có STT thì Enter dòng trống in `NO_STT`, không ghi. GUI: `talk_state(busy, has_stt)`, nút nói tắt suốt phiên khi không có STT, ghi lý do trên nút.
+
+**Acceptance:**
+- [x] Test `make_transcriber`: có key → Gemini (model mặc định và `GEMINI_STT_MODEL`); thiếu key → `None`, đúng 1 dòng; `ImportError` → báo thiếu `google-genai`, không đổ cho key; lỗi khác → chỉ tên lớp lỗi, key không có trong thông báo.
+- [x] Test `handle_line`: không STT thì Enter không ghi, in `NO_STT`; gõ chữ vẫn tới agent và ghi transcript; có STT thì Enter bắt đầu rồi dừng.
+- [x] Test `talk_state`; test `--stt` bị argparse từ chối (mã 2); test không file nào trong `voiceagent/` nhắc Whisper.
+- [x] `python -m pytest -q` xanh trên Windows: 134 passed.
+- [x] Thủ công Windows 2026-12-07: `GEMINI_API_KEY=` rỗng, chạy CLI: in "Không có GEMINI_API_KEY…", Enter in `NO_STT` và không ghi, `quit` ghi WAV.
+- [x] Thủ công: GUI không có key, nút nói xám và ghi lý do; gõ chữ vẫn chạy.
+- [x] Đo lại Success Criteria 6 với Gemini (câu 5 s ra chữ ≤ 5 s), ghi thời gian thực đo.
+- [x] B trên Ubuntu: tạo lại venv hoặc `pip uninstall faster-whisper ctranslate2 av`, rồi `pytest` xanh.
+
+2026-12-07: bạn đánh dấu xong 3 mục thủ công cuối, không ghi số liệu.
+
+**Verify:** `python -m pytest -q`; thủ công như trên.
+**Dependencies:** Task 22
+**Files:** `voiceagent/voice.py`, `voiceagent/__main__.py`, `voiceagent/gui.py`, `requirements.txt`, `tests/test_voice.py`, `tests/test_main.py`, `tests/test_gui.py`, `SPEC.md`, `CONTRIBUTING.md`
+**Scope:** M
+
+## Checkpoint 6: Hoàn thành (sau Task 22, 23)
 - [ ] Toàn bộ Success Criteria 1–10 trong SPEC.md đạt; tiêu chí 1, 4, 10 trên cả Windows 11 và Ubuntu 24.04
 - [ ] `/agent-skills:code-simplify` và ponytail review không còn vấn đề chặn (chạy lại cho Task 18–22)
 - [ ] Sẵn sàng `/agent-skills:ship`
@@ -461,3 +485,9 @@ Trạng thái 2026-11-13:
 - Tiêu chí 1, 4 trên Ubuntu: chờ Task 20 của B.
 - Code-simplify + ponytail audit đã chạy 2026-11-12 (chỉ sắp lại import; audit ra Task 18). Code Task 19–22 viết sau đó, chưa review lại.
 - Dòng log `[tool]` cắt ở 100 ký tự (model vẫn nhận đủ kết quả).
+
+Trạng thái 2026-12-07:
+- Tiêu chí 8, 9: Task 11–12 vẫn mở.
+- Tiêu chí 1, 4 trên Ubuntu: Task 20 đánh dấu xong, không có số liệu. Tiêu chí 10 trên Ubuntu: chờ Task 22.
+- SPEC đổi tiêu chí 5, 6 sang chỉ dùng Gemini (bỏ Whisper 2026-11-23); code đã theo ở Task 23 (đánh dấu xong, không có số đo tiêu chí 6).
+- Code Task 19–22 vẫn chưa chạy lại code-simplify + ponytail review.

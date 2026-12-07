@@ -5,15 +5,15 @@
 2. Âm thanh mono, 16 kHz, float32 trong [-1, 1]. Micro và loa/tai nghe mặc định của hệ điều hành (chọn thiết bị khác qua cờ `--input`/`--output`).
 3. Người dùng đeo **tai nghe**. Dùng loa ngoài mà bật monitor thì giọng lọt lại vào micro, gây hú. Không làm khử tiếng vang (echo cancellation).
 4. LLM chat là **DeepSeek Flash**, gọi qua `ChatDeepSeek` (gói `langchain-deepseek`) bên trong một graph **LangGraph**. Key nằm trong biến môi trường `DEEPSEEK_API_KEY`. Tên model đọc từ `DEEPSEEK_MODEL`, mặc định `deepseek-flash` (docs 2026-11-11: hiện chạy DeepSeek-V4.1-Flash-1017; `deepseek-v4-flash` đã ngừng, chỉ còn là alias). Thinking mode bật sẵn ở `deepseek-flash`, nên phải tắt bằng `extra_body={"thinking": {"type": "disabled"}}`. DeepSeek V4/V4.1 Flash **không nhận audio**: đầu vào chỉ có chữ và ảnh. Vì vậy STT dùng hệ khác (giả định 5).
-5. **STT có 2 backend**, chọn bằng cờ `--stt whisper|gemini`:
-   - `whisper` (mặc định): `faster-whisper` chạy local trên CPU, `compute_type="int8"`, `language="vi"`. Tên model đọc từ `WHISPER_MODEL`, mặc định `small` (~460 MB, tải về ở lần chạy đầu). Không cần key, chạy được khi không có mạng.
-   - `gemini`: Gemini nhận audio qua `google-genai`, key nằm trong `GEMINI_API_KEY`. Tên model đọc từ `GEMINI_STT_MODEL`, mặc định `gemini-3.5-flash-lite` (rẻ nhất nhận audio, $0.30/1M token audio, 32 token/giây).
+5. **STT chỉ dùng Gemini** (bỏ Whisper từ 2026-11-23): Gemini nhận audio qua `google-genai`. Tên model đọc từ `GEMINI_STT_MODEL`, mặc định `gemini-3.5-flash-lite` (rẻ nhất nhận audio, $0.30/1M token audio, 32 token/giây). Cần mạng.
+   - Người dùng tự cung cấp key của mình trong `GEMINI_API_KEY`, chỉ đọc từ `.env` hoặc biến môi trường. Chương trình không hỏi nhập key, không ghi key ra đĩa, không in key ra màn hình hay log.
+   - Không có key: chương trình vẫn chạy, nhưng chỉ gõ chữ được (xem module voice).
 6. Agent **không nói**: chỉ in câu trả lời ra màn hình. Không có TTS (bỏ pyttsx3/Piper vì máy không có giọng Việt SAPI, và giọng đọc không phục vụ mục tiêu học DSP + agent).
 7. Mỗi phiên ngắn (vài phút đến vài chục phút). Bản ghi giữ trong RAM rồi ghi WAV khi thoát.
 8. Ồn nền tương đối ổn định (quạt, máy lạnh, tiếng rè). Ồn thay đổi nhanh (người nói chuyện, nhạc) nằm ngoài khả năng của DSP cổ điển.
 
 ## Mục tiêu
-Xây một trợ lý giọng nói để học: bạn **nói chuyện trực tiếp** với agent. Giọng bạn được khử ồn bằng DSP cổ điển, ghi âm lại, chuyển thành chữ (Whisper local hoặc Gemini), rồi gửi cho DeepSeek để hiểu nội dung. Agent thực hiện yêu cầu (trả lời câu hỏi, ghi chú, chỉnh bộ lọc, mở app/web) và **in câu trả lời** ra màn hình.
+Xây một trợ lý giọng nói để học: bạn **nói chuyện trực tiếp** với agent. Giọng bạn được khử ồn bằng DSP cổ điển, ghi âm lại, chuyển thành chữ bằng Gemini, rồi gửi cho DeepSeek để hiểu nội dung. Agent thực hiện yêu cầu (trả lời câu hỏi, ghi chú, chỉnh bộ lọc, mở app/web) và **in câu trả lời** ra màn hình.
 
 Người dùng: chính tác giả, để hiểu:
 1. DSP khử ồn hoạt động thế nào.
@@ -34,7 +34,7 @@ Nguyên tắc kiến trúc:
                      │               câu nói đã khử ồn (WAV trong RAM)
                      │                      │
                      │              ① STT: audio → chữ
-                     │                 (--stt whisper: faster-whisper local | gemini: Gemini API)
+                     │                 (Gemini API, key của người dùng)
                      │                      │
            tool calls│              ② DeepSeek chat + tools ──► xác nhận y/n ──► app / web / notes/
                      └──────────────────────┤
@@ -47,7 +47,6 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 - Từng bước tách bạch, dễ hiểu.
 - Có transcript chữ để lưu và để đo chất lượng nhận dạng.
 - Lịch sử hội thoại chỉ gồm chữ, không phải gửi lại audio mỗi lượt.
-- Đổi được backend STT để so sánh Whisper với Gemini trên cùng một câu nói đã khử ồn.
 
 ### Lượt nói (push-to-talk)
 - Nhấn Enter trên dòng trống: bắt đầu ghi. Nhấn Enter lần nữa: dừng ghi và gửi đi.
@@ -62,7 +61,7 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 |---|---|---|---|
 | dsp | Bộ lọc thuần numpy/scipy, xử lý từng khối, có state giữa các khối | — | BandPass xong |
 | stream | Pipeline + tham số dùng chung + đo chỉ số; nối micro/loa bằng `sounddevice`; ghi WAV phiên; thu câu nói theo lượt; monitor bật/tắt | dsp | Pipeline, ghi WAV xong |
-| voice | STT (faster-whisper hoặc Gemini), transcript | stream | Chưa |
+| voice | STT bằng Gemini, transcript | stream | Xong (chỉ Gemini từ Task 23) |
 | agent | LangGraph StateGraph: DeepSeek chat + tools (DSP, ghi chú, mở app/web) + xác nhận bằng `interrupt()`, vòng hội thoại | voice | Xong |
 | gui | Cửa sổ Tkinter tùy chọn (`--gui`): chat, nút nói, hộp y/n, thanh mức âm, spectrogram trực tiếp trước/sau lọc | agent | Chưa |
 
@@ -125,11 +124,14 @@ class Meters:
 ```
 
 ### voice — nghe
-- `transcribe(wav_bytes) -> str`: chuyển câu nói thành chữ. Trả chuỗi rỗng nếu không có lời nói. `make_transcriber(backend, ...)` trả hàm này theo cờ `--stt`:
-  - `whisper_transcribe`: model `faster-whisper` được nạp **một lần** lúc khởi động, có in "đang tải model Whisper…". Đọc WAV bằng `scipy.io.wavfile` thành mảng float32 16 kHz, gọi `model.transcribe(audio, language="vi")`, rồi nối chữ của các segment lại. Không đưa file-like vào: faster-whisper 1.2.1 giải mã file qua `av`, mà `av` 19 bỏ tham số `metadata_errors` nên lỗi.
+- `transcribe(wav_bytes) -> str`: chuyển câu nói thành chữ. Trả chuỗi rỗng nếu không có lời nói. `make_transcriber(...)` trả hàm này, hoặc `None` khi không dùng được STT:
   - `gemini_transcribe`: gửi audio inline kèm prompt "chép lại nguyên văn tiếng Việt, không thêm gì".
-  - Chọn `gemini` mà thiếu `GEMINI_API_KEY`, hoặc không import được `google-genai`: in một lần "Không dùng được Gemini STT, chuyển sang Whisper", rồi dùng `whisper`.
-  - STT lỗi giữa phiên (mạng, model): in lỗi, bỏ lượt đó, phiên vẫn chạy. Không tự đổi backend giữa phiên.
+  - Không dùng được STT thì in đúng một thông báo theo nguyên nhân, rồi trả `None`. Không có backend dự phòng.
+    - Thiếu key: "Không có GEMINI_API_KEY (.env hoặc biến môi trường): tắt STT, chỉ gõ chữ được."
+    - Không import được `google-genai`: "Chưa cài google-genai (pip install -r requirements.txt): tắt STT, chỉ gõ chữ được."
+    - Tạo client lỗi: chỉ in tên lớp lỗi, không in nội dung lỗi (có thể chứa key).
+  - Không có STT: CLI nhấn Enter dòng trống thì in `NO_STT` ("STT đang tắt…: gõ chữ rồi Enter để gửi."), không bắt đầu ghi. GUI tắt (disabled) nút giữ để nói suốt phiên, ghi lý do trên nút và trong khung chat. Gõ chữ vẫn gửi được cho agent.
+  - STT lỗi giữa phiên (mạng, key sai, 429, model): in lỗi, bỏ lượt đó, phiên vẫn chạy.
 - Transcript: mỗi lượt ghi 2 dòng `Bạn: …` / `Agent: …` vào `out/<thời gian>_transcript.md`. Lượt gõ chữ ghi `Bạn (gõ): …`.
 
 ### agent — LangGraph StateGraph + DeepSeek
@@ -240,7 +242,7 @@ Bạn: còn nghe tiếng quạt rõ quá
 Agent: Mình tăng mức trừ ồn từ 2 lên 3. Nếu giọng nghe rè thì báo mình giảm lại.
 ```
 
-Ngoài phạm vi: GUI ngoài Tkinter (web, Qt, TUI), thanh kéo chỉnh bộ lọc trong GUI (chỉnh qua agent), khử ồn bằng deep learning (Whisper chỉ dùng cho STT), khử vang, nhiều kênh, VAD/tự phát hiện lượt nói, agent nói (TTS, kể cả offline hay qua API), streaming câu trả lời, chế độ thinking của DeepSeek, STT trong graph, nhiều agent/subgraph, checkpointer lưu đĩa (SQLite) hay nhớ qua nhiều phiên, LangSmith/LangGraph Studio, Gmail/Calendar/OAuth, chạy lệnh shell tùy ý, agent tự truy cập web để trả lời, đóng gói phân phối.
+Ngoài phạm vi: GUI ngoài Tkinter (web, Qt, TUI), thanh kéo chỉnh bộ lọc trong GUI (chỉnh qua agent), khử ồn bằng deep learning, STT local/offline (đã bỏ Whisper 2026-11-23), khử vang, nhiều kênh, VAD/tự phát hiện lượt nói, agent nói (TTS, kể cả offline hay qua API), streaming câu trả lời, chế độ thinking của DeepSeek, STT trong graph, nhiều agent/subgraph, checkpointer lưu đĩa (SQLite) hay nhớ qua nhiều phiên, LangSmith/LangGraph Studio, Gmail/Calendar/OAuth, chạy lệnh shell tùy ý, agent tự truy cập web để trả lời, đóng gói phân phối.
 
 ### gui — cửa sổ Tkinter (cờ `--gui`)
 CLI vẫn là mặc định. `--gui` mở một cửa sổ dùng chung `Pipeline`, stream, `listen_turn`, `handle_turn`, transcript và phần ghi WAV khi thoát với CLI; chỉ thay vòng `input()`. Tkinter là thư viện chuẩn, không thêm gói pip (Ubuntu cần `apt install python3.13-tk`).
@@ -267,7 +269,7 @@ CLI vẫn là mặc định. `--gui` mở một cửa sổ dùng chung `Pipeline
 
 **Luồng (threading):**
 - Luồng chính chạy `Tk.mainloop()` và là luồng **duy nhất** chạm vào widget.
-- Mỗi lượt (STT + `handle_turn`) chạy trong một `threading.Thread` riêng, để cửa sổ không bị đơ khi chờ Whisper hay DeepSeek.
+- Mỗi lượt (STT + `handle_turn`) chạy trong một `threading.Thread` riêng, để cửa sổ không bị đơ khi chờ Gemini hay DeepSeek.
 - Lượt gửi chữ ra GUI qua `queue.Queue`; luồng chính lấy ra bằng `root.after(50, …)`.
 - `ask_yes_no` của lượt đặt câu hỏi vào queue rồi chờ câu trả lời. Luồng chính hiện `askyesno` rồi trả kết quả về.
 - Audio callback không đổi, GUI không thêm việc gì vào luồng audio. GUI chỉ đọc `raw[-2:]`/`clean[-2:]` (list chỉ được append, đọc phần đuôi an toàn trong CPython).
@@ -283,8 +285,7 @@ CLI vẫn là mặc định. `--gui` mở một cửa sổ dùng chung `Pipeline
 - sounddevice: micro/loa (đã cài)
 - langgraph: StateGraph, `interrupt`, `Command`, `InMemorySaver` (cần cài, bản 1.x; ghim phiên bản lúc cài)
 - langchain-deepseek: `ChatDeepSeek`, kéo theo `langchain-core` và `openai` (cần cài)
-- faster-whisper: STT local, backend mặc định (cần cài; kéo theo ctranslate2, av)
-- google-genai: Gemini STT, backend tùy chọn (đã cài)
+- google-genai: Gemini STT, backend STT duy nhất (đã cài)
 - pystoi: chỉ số STOI, chỉ dùng trong script đánh giá (đã cài)
 - pytest (đã cài)
 - Thư viện chuẩn: `tkinter` (chỉ khi `--gui`), `threading`, `queue`, `webbrowser` (Ubuntu mở qua `xdg-open`), `subprocess`, `urllib.parse`, `io`, `wave`
@@ -296,11 +297,12 @@ Tạo venv:       Windows: python -m venv .venv && .venv\Scripts\activate
                 Ubuntu:  sudo apt install libportaudio2 python3.13-venv && python3.13 -m venv .venv && source .venv/bin/activate
 Cài:            pip install -r requirements.txt
 Xem thiết bị:   python -m voiceagent --list-devices
-Chạy đầy đủ:    python -m voiceagent [--input 1] [--output 3] [--monitor] [--stt whisper|gemini]
-Giao diện:      python -m voiceagent --gui [--stt whisper|gemini] [--all-filters]
-Chỉ DSP:        python -m voiceagent --no-agent      (không cần API key, không nạp Whisper, monitor bật sẵn)
-Biến môi trường: DEEPSEEK_API_KEY (bắt buộc cho chat), DEEPSEEK_MODEL, WHISPER_MODEL,
-                 GEMINI_API_KEY + GEMINI_STT_MODEL (chỉ khi --stt gemini)
+Chạy đầy đủ:    python -m voiceagent [--input 1] [--output 3] [--monitor]
+Giao diện:      python -m voiceagent --gui [--all-filters]
+Chỉ DSP:        python -m voiceagent --no-agent      (không cần API key, monitor bật sẵn)
+Biến môi trường (đặt trong .env, key của người dùng):
+                 DEEPSEEK_API_KEY (bắt buộc cho chat), DEEPSEEK_MODEL,
+                 GEMINI_API_KEY (bắt buộc cho STT), GEMINI_STT_MODEL
 Đánh giá:       python scripts/evaluate.py --clean data/speech.wav --noise data/fan.wav --snr 0 5 10
 Test:           python -m pytest -q
 ```
@@ -329,7 +331,7 @@ voiceagent/
   dsp.py        BandPass, SpectralSubtractor, NoiseGate, rms_db, snr_db, add_noise, mix_at_snr
   pipeline.py   Params, Meters, Pipeline (không import sounddevice)
   audio.py      sounddevice Stream, monitor, thu câu nói, ghi WAV
-  voice.py      make_transcriber (whisper | gemini), ghi transcript
+  voice.py      make_transcriber (Gemini), ghi transcript
   actions.py    WINDOWS_APPS, LINUX_APPS, ALLOWED_APPS (chọn theo sys.platform), open_app, open_url, search_web, save_note, describe_action, ACTION_TOOLS (không import LangGraph)
   agent.py      make_dsp_tools, SYSTEM_PROMPT, AgentState, node llm/confirm/tools, build_graph, handle_turn
   gui.py        spectrum_column, TurnBridge, run_gui (tkinter chỉ import trong run_gui)
@@ -343,7 +345,7 @@ tests/
   test_actions.py, test_agent.py, test_gui.py, test_evaluate.py
 requirements.txt
 ```
-`dsp.py`, `pipeline.py`, `actions.py` và phần lõi `agent.py` không phụ thuộc phần cứng hay mạng. Client DeepSeek, model Whisper, Gemini, `subprocess` và `webbrowser` được truyền vào dưới dạng tham số, nên test thay được bằng hàm giả.
+`dsp.py`, `pipeline.py`, `actions.py` và phần lõi `agent.py` không phụ thuộc phần cứng hay mạng. Client DeepSeek, client Gemini, `subprocess` và `webbrowser` được truyền vào dưới dạng tham số, nên test thay được bằng hàm giả.
 
 ## Code Style
 ```python
@@ -367,7 +369,7 @@ class BandPass:
 - Comment giải thích *vì sao* (ý tưởng DSP), không lặp lại code. Đây là dự án học, nên mỗi bộ lọc có một comment ngắn nêu nguyên lý.
 
 ## Testing Strategy
-pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần micro, mạng, API key hay model Whisper.
+pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần micro, mạng hay API key.
 
 - **dsp**
   - BandPass: 1000 Hz giữ trong 1 dB; 50 Hz và 6000 Hz giảm ≥ 20 dB. Xử lý theo khối cho kết quả giống xử lý cả tín hiệu một lần (sai số < 1e-6). Dải sai ném `ValueError`. *(đã có)*
@@ -389,8 +391,10 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
   - Ghi WAV phiên, CLI liệt kê thiết bị, lỗi thiết bị báo rõ. *(đã có)*
 - **voice**:
   - Transcript ghi đúng định dạng 2 dòng mỗi lượt.
-  - STT với model Whisper giả: segment `" xin"`, `" chào"` cho ra `"xin chào"`. Không có segment thì trả `""`.
-  - `make_transcriber` (Whisper và Gemini đều là hàm giả): `"gemini"` có key thì dùng Gemini. `"gemini"` thiếu key thì dùng Whisper, thông báo in đúng một lần. `"whisper"` thì không bao giờ gọi Gemini.
+  - `make_transcriber` (client Gemini giả): có key thì trả hàm gọi Gemini. Thiếu key, import `google-genai` lỗi, hoặc tạo client lỗi, thì trả `None` và in thông báo đúng một lần, đúng nguyên nhân. Thông báo không chứa giá trị key.
+  - `handle_line` (vòng CLI) với `transcribe=None`: Enter dòng trống không ghi âm, in `NO_STT`; gõ chữ vẫn tới agent.
+  - `talk_state`: không có STT thì nút nói luôn `disabled`, kể cả sau khi một lượt gõ chữ xong.
+  - Không file nào trong `voiceagent/` nhắc tới Whisper; argparse không còn cờ `--stt`.
 - **actions** (`subprocess.Popen` và `webbrowser.open` được thay bằng hàm giả qua `monkeypatch`):
   - `open_app`: tên ngoài `ALLOWED_APPS` thì trả lỗi và không gọi gì. Hợp lệ thì gọi đúng exe. `Popen` ném `FileNotFoundError` thì trả `{"error"}`.
   - `WINDOWS_APPS` và `LINUX_APPS`: mọi đường dẫn là tuyệt đối; `LINUX_APPS` không có `paint`; `ALLOWED_APPS` là bảng đúng với `sys.platform` đang chạy.
@@ -421,8 +425,8 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 
 ## Boundaries
 - Always: viết test trước (TDD); chạy `python -m pytest -q` trước khi báo xong một task; giữ code chạy được trên cả Windows và Ubuntu (phần riêng theo hệ chỉ nằm ở bảng app trong `actions.py`); giữ `dsp.py`/`pipeline.py` không có I/O, mạng, print; giữ audio callback không chặn (không lock lâu, không gọi mạng, không STT); hỏi xác nhận trước mọi hành động ngoài; trong GUI chỉ luồng chính chạm widget, STT và chat luôn chạy ở luồng phụ.
-- Ask first: thêm dependency ngoài danh sách trên; đổi thứ tự chuỗi lọc; đổi sample rate hay blocksize; thêm tool mới cho agent; thêm app vào `ALLOWED_APPS`; đổi model mặc định (DeepSeek, Whisper); bật thinking mode của DeepSeek.
-- Never: commit API key, file WAV, `data/`, `notes/`, `out/`, model Whisper đã tải; dùng SNR làm thước đo duy nhất (phải xem kèm STOI); gọi DeepSeek, Gemini, nạp model Whisper thật, mở app hay mở trình duyệt thật trong test; chạy lệnh qua shell hay chạy exe ngoài `ALLOWED_APPS`; tìm file chạy qua `PATH`; ghi file ngoài `notes/` và `out/`; tự ý clip hay resample mà không báo.
+- Ask first: thêm dependency ngoài danh sách trên; đổi thứ tự chuỗi lọc; đổi sample rate hay blocksize; thêm tool mới cho agent; thêm app vào `ALLOWED_APPS`; đổi model mặc định (DeepSeek, Gemini); thêm lại STT local hay backend STT khác; bật thinking mode của DeepSeek.
+- Never: commit API key hay `.env`; in hoặc ghi key ra màn hình, log, transcript; đặt sẵn key trong code; commit file WAV, `data/`, `notes/`, `out/`, model đã tải (`models/`); dùng SNR làm thước đo duy nhất (phải xem kèm STOI); gọi DeepSeek, Gemini thật, mở app hay mở trình duyệt thật trong test; chạy lệnh qua shell hay chạy exe ngoài `ALLOWED_APPS`; tìm file chạy qua `PATH`; ghi file ngoài `notes/` và `out/`; tự ý clip hay resample mà không báo.
 
 ## Success Criteria
 1. `python -m pytest -q` qua toàn bộ test ở trên, không cần micro hay mạng, trên cả Windows 11 và Ubuntu 24.04.
@@ -439,11 +443,11 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
    Kịch bản này chạy tay trên **cả hai** máy: A trên Windows 11, B trên Ubuntu 24.04. Trên Ubuntu, "Mở Notepad" mở GNOME Text Editor; "Mở Paint" → agent báo không có app này.
 5. Các lỗi sau đều in thông báo rõ ràng, và phiên vẫn chạy được ở mức tối đa có thể:
    - Thiếu `DEEPSEEK_API_KEY`: vẫn chạy DSP và STT, in transcript, nhưng không có câu trả lời.
+   - Thiếu `GEMINI_API_KEY`: vẫn chạy DSP và agent, chỉ gõ chữ được; nút/Enter để nói báo rõ là thiếu key.
    - DeepSeek lỗi mạng, hết số dư (402) hoặc 429: bỏ lượt đó, lượt sau thử lại.
-   - `--stt gemini` mà thiếu `GEMINI_API_KEY`: chuyển sang Whisper.
+   - Gemini STT lỗi mạng, key sai hoặc 429: bỏ lượt đó, lượt sau thử lại.
    - Sai số thiết bị.
-   - Whisper chưa tải được model (lần đầu không có mạng): báo lỗi, vẫn gõ chữ được.
-6. Với cùng một câu nói đã khử ồn, `--stt whisper` (`small`, CPU) trả chữ trong ≤ 5 s cho câu 5 s. Đây là kiểm tra thủ công, có ghi lại thời gian thực đo.
+6. Với cùng một câu nói đã khử ồn, Gemini STT (`gemini-3.5-flash-lite`) trả chữ trong ≤ 5 s cho câu 5 s, trên mạng gia đình bình thường. Đây là kiểm tra thủ công, có ghi lại thời gian thực đo.
 7. `quit` hoặc Ctrl+C: dừng stream, ghi WAV + transcript, thoát sạch không traceback.
 8. `scripts/evaluate.py` in bảng đủ 5 cấu hình × 3 mức SNR. Với ồn quạt ở 5 dB, cấu hình 5 (cả chuỗi) phải đạt cả hai điều kiện:
    - SNR tăng ≥ 5 dB.
@@ -461,15 +465,16 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 ## Rủi ro
 | Rủi ro | Mức | Cách xử lý |
 |---|---|---|
-| Whisper `small` nhận dạng tiếng Việt kém (sai dấu, sai từ) | Med | Thử ngay với giọng thật ở task STT. Kém thì đổi `WHISPER_MODEL=medium`, hoặc dùng `--stt gemini`. |
+| Không có STT offline: mất mạng hoặc Gemini lỗi thì không nói được | Med | Chấp nhận (quyết định 2026-11-23). Lượt đó báo lỗi; gõ chữ vẫn dùng được. |
+| Lộ key của người dùng (commit `.env`, in ra log) | High | `.env` nằm trong `.gitignore`; không in key; thông báo lỗi chỉ nói thiếu/sai key, không kèm giá trị. |
+| Tốn tiền Gemini theo số giây audio | Low | ~32 token/giây × $0.30/1M: vài nghìn lượt mới tới $1. Không gửi audio khi câu < 0.3 s. |
 | Ubuntu: `gnome-calculator` có thể là snap (`/snap/bin/gnome-calculator`) thay vì `/usr/bin/` | Low | B chạy `ls -l /usr/bin/gnome-calculator /snap/bin/gnome-calculator` trên máy mình trước khi chốt đường dẫn. App thiếu thì tool trả lỗi, không làm hỏng phiên. |
 | Ubuntu: PipeWire/PulseAudio chọn thiết bị khác Windows, có thể underrun | Med | Dùng `--list-devices` rồi `--input`/`--output`; kiểm Success Criteria 2 trên Ubuntu. |
-| `faster-whisper` cài lỗi trên Python 3.13 / Windows (wheel `ctranslate2`, `av`) | Med | Cài và chạy thử ở đầu task STT, trước khi viết code. Lỗi thì báo bạn trước khi đổi hướng. |
 | Tên model / tool calling của DeepSeek khác hiểu biết hiện tại (nguồn ngoài nói `deepseek-v4-flash` có thể đã trỏ sang V4.1 Flash) | Med | Task chat đọc docs chính thức `api-docs.deepseek.com` trước khi code, rồi gọi thử 1 tool. |
 | API LangGraph đổi giữa các bản (`create_react_agent` đã chuyển sang `langchain.agents`; import `InMemorySaver`, `interrupt`, `Command` có thể đổi chỗ) | Med | Đầu task agent đọc docs chính thức LangGraph đúng bản đã cài, rồi ghim phiên bản trong `requirements.txt`. |
 | `ChatDeepSeek` + tool calling có lỗi riêng (ví dụ `reasoning_content`, `tool_choice`), chưa tìm thấy tài liệu | Med | Spike: gọi thật 1 tool với 1 câu tiếng Việt trước khi viết graph. Lỗi thì thử `ChatOpenAI(base_url=...)` (cần hỏi bạn, vì là dependency khác). |
 | Nhầm lẫn khi resume `interrupt()`: node chạy lại từ đầu | Med | Node `confirm` không có tác dụng phụ. Có test 2 tool hành động trong một `AIMessage` để bắt lỗi chạy 2 lần. |
-| SS làm STT nhận dạng *kém* đi (paper ghi nhận SS làm tăng WER) | Med | Tool `set_bypass` cho phép so sánh ngay trong phiên. Open Question 5 đề xuất đo thêm, giờ có thể đo trên cả Whisper và Gemini. |
+| SS làm STT nhận dạng *kém* đi (paper ghi nhận SS làm tăng WER) | Med | Tool `set_bypass` cho phép so sánh ngay trong phiên. Open Question 5 đề xuất đo thêm bằng Gemini. |
 | Tổng độ trễ một lượt (STT + chat) vài giây | Med | Chấp nhận cho mục đích học. In "đang nghe chữ…" và "đang nghĩ…" để biết chương trình không bị treo. |
 | Gọi widget Tkinter từ luồng phụ làm treo hoặc crash (nhất là trên Linux) | Med | Chỉ luồng chính chạm widget; luồng phụ chỉ dùng `TurnBridge` (queue). |
 | Vẽ spectrogram tốn CPU, giành GIL làm luồng audio underrun | Med | Chỉ 1 FFT 512 điểm × 2 hình mỗi 50 ms, vẽ 1 cột/lần. Kiểm Meters ở tiêu chí 10. |
@@ -481,6 +486,6 @@ pytest, tín hiệu tổng hợp (sine + nhiễu trắng có seed). Không cần
 2. ~~Độ trễ micro → tai nghe khi bật monitor (thường 50–150 ms trên Windows) có chấp nhận được không?~~ Đã trả lời 2026-11-02: chấp nhận được, theo cảm nhận khi nghe thử `--no-agent`. Chưa đo số ms.
 3. Có cần báo cáo/đồ thị (spectrogram trước/sau) cho bài tập không? Spec hiện không có `matplotlib`.
 4. Ngưỡng "STOI giảm ≤ 0.02" và các hằng số minstat (0.85, 96 khung, bias 1.5) là giá trị khởi đầu tôi chọn, không lấy từ paper. Có thể cần chỉnh sau khi chạy `evaluate.py` lần đầu.
-5. Muốn đo luôn ảnh hưởng của khử ồn lên nhận dạng giọng nói không? Cách làm: chạy STT trên giọng ồn và giọng đã khử ồn, rồi tính WER so với câu đọc mẫu. Đây đúng là thí nghiệm của paper. Có 2 backend thì so được cả Whisper với Gemini. Với Whisper thì chạy offline, không tốn tiền. Việc này cần thêm script.
+5. Muốn đo luôn ảnh hưởng của khử ồn lên nhận dạng giọng nói không? Cách làm: chạy STT trên giọng ồn và giọng đã khử ồn, rồi tính WER so với câu đọc mẫu. Đây đúng là thí nghiệm của paper. Đo bằng Gemini, tốn một ít tiền API của người dùng. Việc này cần thêm script.
 6. Danh sách `ALLOWED_APPS` mặc định (`notepad`, `calculator`, `paint`) có đủ không? Bạn muốn thêm app nào, kèm đường dẫn exe? Phần Linux đã chốt 2026-11-12: `notepad` → GNOME Text Editor, `calculator` → GNOME Calculator, không có `paint`. Đường dẫn `gnome-calculator` chờ B kiểm trên máy.
 7. ~~Model Gemini cho STT~~ — chốt 2026-11-11: `gemini-3.5-flash-lite` (Stable, $0.30/1M token audio). Có `gemini-3.5-transcribe` chuyên STT nhưng đắt hơn ($2.00/1M).

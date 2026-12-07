@@ -1,11 +1,13 @@
 import io
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 from scipy.io import wavfile
 
-from voiceagent.voice import (DEFAULT_GEMINI_STT_MODEL, append_transcript, gemini_transcribe, listen_turn,
-                              make_transcriber, whisper_transcribe)
+import voiceagent
+
+from voiceagent.voice import DEFAULT_GEMINI_STT_MODEL, append_transcript, gemini_transcribe, listen_turn, make_transcriber
 
 
 def wav(samples):
@@ -15,33 +17,6 @@ def wav(samples):
 
 
 WAV = wav([0.1, -0.1, 0.2])
-
-
-class FakeModel:
-    def __init__(self, texts):
-        self.texts, self.calls = texts, []
-
-    def transcribe(self, audio, language):
-        self.calls.append((audio, language))
-        return iter(SimpleNamespace(text=t) for t in self.texts), None
-
-
-def test_whisper_joins_segments_and_strips():
-    model = FakeModel([" xin", " chào"])
-    assert whisper_transcribe(model)(WAV) == "xin chào"
-
-
-def test_whisper_gets_float32_samples_in_vietnamese():
-    model = FakeModel([])
-    whisper_transcribe(model)(WAV)
-    audio, language = model.calls[0]
-    assert audio.dtype == np.float32
-    np.testing.assert_allclose(audio, [0.1, -0.1, 0.2], atol=1e-7)
-    assert language == "vi"
-
-
-def test_whisper_no_segments_gives_empty_string():
-    assert whisper_transcribe(FakeModel([]))(WAV) == ""
 
 
 def test_append_transcript_writes_utf8_lines(tmp_path):
@@ -103,23 +78,14 @@ def test_gemini_empty_response_gives_empty_string():
     assert gemini_transcribe(FakeClient(None), "m1")(WAV) == ""
 
 
-def no_gemini(key):
-    raise AssertionError("whisper backend must not touch Gemini")
-
-
-def test_whisper_backend_never_calls_gemini():
-    t = make_transcriber("whisper", {"GEMINI_API_KEY": "k"}, lambda: FakeModel([" a"]), no_gemini)
-    assert t(WAV) == "a"
-
-
-def test_gemini_backend_with_key_uses_gemini_default_model():
+def test_key_uses_gemini_default_model():
     clients = []
 
     def make_gemini(key):
         clients.append((key, FakeClient("b")))
         return clients[-1][1]
 
-    t = make_transcriber("gemini", {"GEMINI_API_KEY": "k"}, lambda: 1 / 0, make_gemini)
+    t = make_transcriber({"GEMINI_API_KEY": "k"}, make_gemini)
     assert t(WAV) == "b"
     assert clients[0][0] == "k"
     assert clients[0][1].calls[0][0] == DEFAULT_GEMINI_STT_MODEL
@@ -127,22 +93,40 @@ def test_gemini_backend_with_key_uses_gemini_default_model():
 
 def test_gemini_model_comes_from_env():
     client = FakeClient("b")
-    make_transcriber("gemini", {"GEMINI_API_KEY": "k", "GEMINI_STT_MODEL": "m2"}, None, lambda key: client)(WAV)
+    make_transcriber({"GEMINI_API_KEY": "k", "GEMINI_STT_MODEL": "m2"}, lambda key: client)(WAV)
     assert client.calls[0][0] == "m2"
 
 
-def test_gemini_without_key_falls_back_to_whisper_once():
+def test_no_key_gives_none_and_says_so_once():
+    def no_gemini(key):
+        raise AssertionError("must not build a Gemini client without a key")
+
     lines = []
-    t = make_transcriber("gemini", {}, lambda: FakeModel([" a"]), no_gemini, out=lines.append)
-    assert t(WAV) == "a"
-    assert sum("chuyển sang Whisper" in line for line in lines) == 1
+    assert make_transcriber({}, no_gemini, out=lines.append) is None
+    assert len(lines) == 1 and "GEMINI_API_KEY" in lines[0]
 
 
-def test_gemini_import_error_falls_back_to_whisper():
+def test_client_error_gives_none_and_never_prints_the_key():
+    key = "AIzaSECRET123"
+
+    def broken(k):
+        raise ValueError(f"bad api_key={k}")
+
+    lines = []
+    assert make_transcriber({"GEMINI_API_KEY": key}, broken, out=lines.append) is None
+    assert len(lines) == 1 and "ValueError" in lines[0]
+    assert key not in lines[0]
+
+
+def test_import_error_is_not_blamed_on_the_key():
     def broken(key):
         raise ImportError("No module named 'google.genai'")
 
     lines = []
-    t = make_transcriber("gemini", {"GEMINI_API_KEY": "k"}, lambda: FakeModel([" a"]), broken, out=lines.append)
-    assert t(WAV) == "a"
-    assert sum("chuyển sang Whisper" in line for line in lines) == 1
+    assert make_transcriber({"GEMINI_API_KEY": "k"}, broken, out=lines.append) is None
+    assert "google-genai" in lines[0] and "Không có GEMINI_API_KEY" not in lines[0]
+
+
+def test_no_whisper_left_in_the_package():
+    for path in Path(voiceagent.__file__).parent.glob("*.py"):
+        assert "whisper" not in path.read_text(encoding="utf-8").lower(), path.name
