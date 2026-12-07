@@ -97,6 +97,7 @@ Lát dọc như Phase 7: Task 24 chạy được end-to-end (gõ/nói → agent 
 - [x] Task 24: `web.py` + trang chat: server stdlib, token, `WebSession`, nút nói, y/n, cờ `--web` (A)
 - [x] Task 25: Thanh mức âm + spectrogram qua `/events` (A)
 - [x] Task 26: Gỡ Tkinter (`--gui`, `gui.py`), nghiệm thu Success Criteria 10 trên web (A, B trên Ubuntu)
+- [ ] Task 27: Chuẩn bị ship: gửi lại câu hỏi y/n cho tab mở lại, `.env.example`, CI 2 hệ (A)
 
 ### Checkpoint 6: Hoàn thành — toàn bộ Success Criteria 1–10 trong SPEC.md (tiêu chí 10 trên web sau Task 26)
 Duyệt một phần 2026-11-12 (tiêu chí 1–7). Đóng 2026-12-07 theo lời bạn (chi tiết ở todo.md, Checkpoint 6).

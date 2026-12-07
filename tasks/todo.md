@@ -524,6 +524,18 @@ Smoke 2026-12-07 (chương trình thật, micro thật, curl đọc `/events` 2 
 **Files:** `voiceagent/__main__.py`, `voiceagent/gui.py` (xóa), `tests/test_gui.py` (xóa), `tests/test_web.py`, `CONTRIBUTING.md`
 **Scope:** S
 
+### Task 27: Chuẩn bị ship (A)
+**Mô tả:** Từ ponytail audit và câu hỏi "ship kiểu gì" 2026-12-07: (1) tab mở lại giữa câu hỏi y/n nhận lại câu hỏi; (2) `.env.example`; (3) CI chạy pytest trên Windows và Ubuntu.
+
+**Acceptance:**
+- [x] Test: câu hỏi y/n còn mở được gửi lại cho kết nối `/events` mới; trang bỏ qua câu đã hiện. 157 passed.
+- [x] `.env.example` có đúng 4 biến code đọc, giá trị rỗng; `.env` vẫn bị ignore.
+- [ ] `.github/workflows/test.yml` xanh trên `windows-latest` và `ubuntu-24.04` (chạy khi mở PR).
+
+**Dependencies:** Task 26
+**Files:** `voiceagent/web.py`, `voiceagent/static/index.html`, `tests/test_web.py`, `.env.example`, `README.md`, `.github/workflows/test.yml`
+**Scope:** S
+
 ## Checkpoint 6: Hoàn thành (sau Task 22, 23, 26)
 - [x] Toàn bộ Success Criteria 1–10 trong SPEC.md đạt; tiêu chí 1, 4, 10 trên cả Windows 11 và Ubuntu 24.04
 - [x] `/agent-skills:code-simplify` và ponytail review không còn vấn đề chặn (chạy lại cho Task 18–22)
