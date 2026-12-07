@@ -59,7 +59,7 @@ class WebSession:
         self.client = 0  # newest /events connection wins
         self.live = lambda tick: []  # meters + spectrum frames; __main__ binds live_events
         self._lock = threading.Lock()  # busy/recording: two POSTs may arrive at once
-        self._asks = {}
+        self._asks = {}  # id -> (answer queue, question text): kept so a reopened tab sees it again
         self._ids = itertools.count(1)
         self._last = ""
 
@@ -76,7 +76,7 @@ class WebSession:
     def ask_yes_no(self) -> bool:
         """Block the turn until the page answers this question's id; no answer within timeout counts as no."""
         qid, answer = next(self._ids), queue.Queue(maxsize=1)
-        self._asks[qid] = answer
+        self._asks[qid] = (answer, self._last)
         self.emit("ask", {"id": qid, "text": self._last})
         try:
             return bool(answer.get(timeout=self.timeout))
@@ -120,11 +120,15 @@ class WebSession:
         return None
 
     def answer(self, qid: int, ok: bool):
-        answer = self._asks.pop(qid, None)
-        if answer is None:
+        pending = self._asks.pop(qid, None)
+        if pending is None:
             return "Câu hỏi này đã hết hạn hoặc đã được trả lời."
-        answer.put(ok)
+        pending[0].put(ok)
         return None
+
+    def open_questions(self) -> list:
+        """Ask events still waiting for an answer, for a tab that connects mid-question."""
+        return [("ask", {"id": qid, "text": text}) for qid, (_, text) in list(self._asks.items())]
 
     def quit(self) -> None:
         self.done.set()
@@ -189,7 +193,7 @@ def make_server(session: WebSession, port: int, token: str) -> ThreadingHTTPServ
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            events, tick, due = [("state", session.state())], 0, time.monotonic()
+            events, tick, due = [("state", session.state()), *session.open_questions()], 0, time.monotonic()
             try:
                 while me == session.client and not session.done.is_set():
                     for kind, data in events:
