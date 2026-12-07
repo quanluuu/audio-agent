@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent</title>
+<style>
+  :root { color-scheme: light dark; --gap: 8px; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  #chat { flex: 1; overflow-y: auto; padding: 12px; margin: 0; list-style: none; }
+  #chat li { margin: 2px 0; white-space: pre-wrap; }
+  #chat li.ask { display: flex; gap: var(--gap); margin: 4px 0 8px; }
+  form, .bar { display: flex; gap: var(--gap); padding: 0 12px 12px; align-items: center; }
+  #text { flex: 1; padding: 8px; font: inherit; }
+  button { padding: 8px 14px; font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  #talk[aria-pressed="true"] { outline: 3px solid #d33; }
+  #status { flex: 1; opacity: .8; }
+  #why { font-size: 13px; opacity: .8; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<ul id="chat" aria-live="polite" aria-label="Hội thoại"></ul>
+<form id="form">
+  <label for="text" class="sr">Gõ chữ</label>
+  <input id="text" autocomplete="off" placeholder="gõ chữ rồi Enter…">
+  <button id="send" type="submit">Gửi</button>
+</form>
+<div class="bar">
+  <button id="talk" type="button" aria-pressed="false">Giữ để nói</button>
+  <span id="why"></span>
+  <span id="status" role="status"></span>
+  <button id="quit" type="button">Thoát</button>
+</div>
+<script>
+"use strict";
+const token = new URLSearchParams(location.search).get("token");
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), text = $("text"), send = $("send"), talk = $("talk");
+let state = { busy: false, has_stt: true }, recording = false, ended = false;
+
+function line(msg, cls) {
+  const li = document.createElement("li");
+  li.textContent = msg;  // never innerHTML: chat text comes from the user and the model
+  if (cls) li.className = cls;
+  chat.append(li);
+  chat.scrollTop = chat.scrollHeight;
+  return li;
+}
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": token },
+                                  body: JSON.stringify(body) });
+    if (!r.ok) line("⚠ " + ((await r.json()).error || r.status));
+    return r.ok;
+  } catch (e) {
+    line("⚠ mất kết nối tới chương trình");
+    return false;
+  }
+}
+
+function render() {
+  send.disabled = state.busy || ended;
+  talk.disabled = ended || !state.has_stt || (state.busy && !recording);
+  $("why").textContent = state.has_stt ? "" : "STT đang tắt (thiếu GEMINI_API_KEY hoặc google-genai)";
+}
+
+async function start() {
+  if (talk.disabled || recording) return;
+  recording = true;
+  talk.setAttribute("aria-pressed", "true");
+  if (!await post("/talk", { action: "start" })) { recording = false; talk.setAttribute("aria-pressed", "false"); }
+}
+
+async function stop() {
+  if (!recording) return;
+  recording = false;
+  talk.setAttribute("aria-pressed", "false");
+  await post("/talk", { action: "stop" });
+}
+
+talk.addEventListener("pointerdown", (e) => { talk.setPointerCapture(e.pointerId); start(); });
+talk.addEventListener("pointerup", stop);
+talk.addEventListener("pointercancel", stop);
+talk.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat) { e.preventDefault(); start(); } });
+talk.addEventListener("keyup", (e) => { if (e.code === "Space") { e.preventDefault(); stop(); } });
+talk.addEventListener("click", (e) => e.preventDefault());  // Space/Enter must not double-fire
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const t = text.value.trim();
+  if (t && await post("/send", { text: t })) text.value = "";
+});
+
+$("quit").addEventListener("click", async () => {
+  if (await post("/quit", {})) {
+    ended = true;
+    events.close();
+    render();
+    line("Đã thoát. Chương trình đang ghi WAV + transcript; có thể đóng tab.");
+  }
+});
+
+const events = new EventSource("/events?token=" + encodeURIComponent(token));
+events.addEventListener("chat", (e) => line(JSON.parse(e.data)));
+events.addEventListener("status", (e) => { $("status").textContent = JSON.parse(e.data); });
+events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); });
+events.addEventListener("ask", (e) => {
+  const { id } = JSON.parse(e.data);
+  const row = line("", "ask");
+  for (const [label, ok] of [["Đồng ý", true], ["Không", false]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.addEventListener("click", async () => {
+      row.replaceChildren();
+      row.textContent = ok ? "→ Đồng ý" : "→ Không";
+      await post("/answer", { id, ok });
+    });
+    row.append(b);
+  }
+  row.querySelector("button").focus();
+});
+events.onerror = () => { if (!ended) $("status").textContent = "mất kết nối, đang thử lại…"; };
+render();
+</script>
+</body>
+</html>

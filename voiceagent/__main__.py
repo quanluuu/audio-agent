@@ -1,9 +1,10 @@
-"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--gui]"""
+"""CLI entry: python -m voiceagent [--list-devices] [--input N] [--output N] [--no-agent] [--monitor] [--all-filters] [--gui] [--web [--port N]]"""
 
 import argparse
 import os
 import sys
 import time
+import webbrowser
 from pathlib import Path
 
 import sounddevice as sd
@@ -98,6 +99,8 @@ def main() -> int:
     parser.add_argument("--all-filters", action="store_true",
                         help="bật cả band-pass + spectral subtraction (minstat) + noise gate")
     parser.add_argument("--gui", action="store_true", help="mở cửa sổ (Tkinter) thay cho dòng lệnh")
+    parser.add_argument("--web", action="store_true", help="mở giao diện trên trình duyệt (chỉ 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="cổng cho --web (mặc định 8765)")
     args = parser.parse_args()
     load_env()
 
@@ -134,27 +137,36 @@ def main() -> int:
     # memory lives in the checkpointer under one thread per session; 16 steps ~ 5 llm/confirm/tools rounds
     config = {"configurable": {"thread_id": stamp}, "recursion_limit": 16}
 
-    def reply(text: str) -> None:
+    def reply(text: str, out=print, ask=ask_yes_no) -> None:
         if graph is None or not text:
             return
         print("đang nghĩ…")
         from voiceagent.agent import handle_turn
-        handle_turn(text, graph, config, ask_yes_no=ask_yes_no,
+        handle_turn(text, graph, config, out=out, ask_yes_no=ask,
                     log=lambda who, t: append_transcript(transcript, who, t))
 
-    if args.gui:
+    if args.web:
+        print("Đang chạy giao diện web. Nút Thoát hoặc Ctrl+C để thoát.")
+    elif args.gui:
         print("Đang chạy cửa sổ. Đóng cửa sổ để thoát.")
     elif args.no_agent:
         print("Đang chạy. Đeo tai nghe để tránh hú. Enter: xem chỉ số, quit: thoát.")
     else:
         print("Đang chạy. Enter: bắt đầu/dừng nói, gõ chữ rồi Enter: gửi chữ, status: chỉ số, quit: thoát.")
-    recording = False
+    recording, code = False, 0
     try:
         with stream:
-            if args.gui:
+            if args.web:
+                from voiceagent.web import WebSession, run_web
+                try:
+                    run_web(WebSession(utterance, transcribe, reply, transcript), args.port, webbrowser.open)
+                except OSError as e:  # port taken
+                    print(f"Không mở được cổng {args.port} ({e}). Thử --port khác.", file=sys.stderr)
+                    code = 2
+            elif args.gui:
                 from voiceagent.gui import run_gui
                 run_gui(pipeline, utterance, raw, clean, transcribe, graph, config, transcript)
-            while not args.gui:
+            while not (args.gui or args.web):
                 try:
                     line = input("> ").strip()
                 except EOFError:
@@ -171,7 +183,7 @@ def main() -> int:
         raw_path, clean_path = save_recording(raw, clean, "out", pipeline.sr, stamp)
         print(f"Đã ghi {raw_path} và {clean_path}")
         print(format_status(pipeline))
-    return 0
+    return code
 
 
 if __name__ == "__main__":
