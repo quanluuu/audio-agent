@@ -13,7 +13,7 @@ python -m voiceagent --no-agent          # chỉ DSP, không cần key
 python -m pytest -q
 ```
 
-Đặt key của bạn trong `.env`: `DEEPSEEK_API_KEY` để chat, `GEMINI_API_KEY` để nhận giọng nói. Thiếu `GEMINI_API_KEY` thì chương trình vẫn chạy, nhưng chỉ gõ chữ được.
+Chép `.env.example` thành `.env` rồi điền key của bạn: `DEEPSEEK_API_KEY` để chat, `GEMINI_API_KEY` để nhận giọng nói. Thiếu `GEMINI_API_KEY` thì chương trình vẫn chạy, nhưng chỉ gõ chữ được.
 
 ## Đánh giá khử ồn (SNR + STOI)
 
