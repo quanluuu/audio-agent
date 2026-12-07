@@ -182,7 +182,9 @@ events.addEventListener("status", (e) => { $("status").textContent = JSON.parse(
 events.addEventListener("state", (e) => { state = JSON.parse(e.data); render(); });
 events.addEventListener("ask", (e) => {
   const { id } = JSON.parse(e.data);
+  if (chat.querySelector(`li[data-ask="${id}"]`)) return;  // resent after a reconnect: already on screen
   const row = line("", "ask");
+  row.dataset.ask = id;
   for (const [label, ok] of [["Đồng ý", true], ["Không", false]]) {
     const b = document.createElement("button");
     b.type = "button";

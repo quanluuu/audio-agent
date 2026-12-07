@@ -278,3 +278,32 @@ def test_events_stream_carries_live_frames(tmp_path):
     conn.close()
     srv.shutdown()
     srv.server_close()
+
+
+def test_reopened_tab_gets_the_open_question_again(tmp_path):
+    asked = threading.Event()
+
+    def asking_reply(text, out, ask_yes_no):
+        out("Agent: Mình sẽ mở Notepad, đồng ý không? (y/n)")
+        asked.set()
+        ask_yes_no()
+
+    s, _ = make_session(tmp_path, reply=asking_reply)
+    srv = make_server(s, 0, TOKEN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    s.send("mở notepad")
+    assert asked.wait(5)
+    drain(s)  # the first tab took these and died with them
+    port = srv.server_address[1]
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", f"/events?token={TOKEN}", headers={"Host": f"127.0.0.1:{port}"})
+    stream = conn.getresponse()
+    lines = [stream.readline().decode("utf-8") for _ in range(6)]
+    assert "event: ask\n" in lines
+    assert any("Notepad" in line for line in lines)
+    qid = json.loads(next(line for line in lines if line.startswith("data: {\"id\""))[6:])["id"]
+    assert s.answer(qid, False) is None
+    finish(s)
+    conn.close()
+    srv.shutdown()
+    srv.server_close()

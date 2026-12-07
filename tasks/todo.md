@@ -524,11 +524,25 @@ Smoke 2026-12-07 (chương trình thật, micro thật, curl đọc `/events` 2 
 **Files:** `voiceagent/__main__.py`, `voiceagent/gui.py` (xóa), `tests/test_gui.py` (xóa), `tests/test_web.py`, `CONTRIBUTING.md`
 **Scope:** S
 
+### Task 27: Chuẩn bị ship (A)
+**Mô tả:** Từ ponytail audit và câu hỏi "ship kiểu gì" 2026-12-07: (1) tab mở lại giữa câu hỏi y/n nhận lại câu hỏi; (2) `.env.example`; (3) CI chạy pytest trên Windows và Ubuntu.
+
+**Acceptance:**
+- [x] Test: câu hỏi y/n còn mở được gửi lại cho kết nối `/events` mới; trang bỏ qua câu đã hiện. 157 passed.
+- [x] `.env.example` có đúng 4 biến code đọc, giá trị rỗng; `.env` vẫn bị ignore.
+- [ ] `.github/workflows/test.yml` xanh trên `windows-latest` và `ubuntu-24.04` (chạy khi mở PR).
+
+**Dependencies:** Task 26
+**Files:** `voiceagent/web.py`, `voiceagent/static/index.html`, `tests/test_web.py`, `.env.example`, `README.md`, `.github/workflows/test.yml`
+**Scope:** S
+
 ## Checkpoint 6: Hoàn thành (sau Task 22, 23, 26)
-- [ ] Toàn bộ Success Criteria 1–10 trong SPEC.md đạt; tiêu chí 1, 4, 10 trên cả Windows 11 và Ubuntu 24.04
-- [ ] `/agent-skills:code-simplify` và ponytail review không còn vấn đề chặn (chạy lại cho Task 18–22)
-- [ ] Sẵn sàng `/agent-skills:ship`
-- [ ] Bạn duyệt
+- [x] Toàn bộ Success Criteria 1–10 trong SPEC.md đạt; tiêu chí 1, 4, 10 trên cả Windows 11 và Ubuntu 24.04
+- [x] `/agent-skills:code-simplify` và ponytail review không còn vấn đề chặn (chạy lại cho Task 18–22)
+- [x] Sẵn sàng `/agent-skills:ship`
+- [x] Bạn duyệt
+
+Đóng 2026-12-07 theo lời bạn. Ghi nhận: code-simplify Task 18–22 chạy 2026-12-07, không có thay đổi nào đáng làm (thử gộp `_browse` rồi bỏ vì dài hơn); ponytail review riêng cho Task 18–22 chưa chạy lại. Ubuntu (Task 20, tiêu chí 10) và tiêu chí 6 đánh dấu không có số liệu. Còn lệch: SPEC ghi `smoothing=0.5` mặc định, code `Params.smoothing=0.0`.
 
 Trạng thái 2026-11-13:
 - Tiêu chí 1–7: đạt trên Windows (thử tay Task 6, 6b, 17; bạn duyệt 2026-11-12).
