@@ -7,7 +7,7 @@ Dự án có 2 người: **A** dùng Windows, **B** dùng Ubuntu. Đọc [SPEC.m
 | | A (Windows): Giọng nói + Agent + GUI | B (Ubuntu): DSP + Đánh giá + nghiệm thu Linux |
 |---|---|---|
 | Task | 3 (nghe thử), 5, 6, 6b, 13–19, 21, 22 (Task 4 đã bỏ) | 7, 8, 9, 10, 11, 12, 20 |
-| File sở hữu | `audio.py`, `voice.py`, `actions.py`, `agent.py`, `gui.py`, `__main__.py` + test tương ứng | `dsp.py`, `pipeline.py`, `scripts/evaluate.py` + test tương ứng |
+| File sở hữu | `audio.py`, `voice.py`, `actions.py`, `agent.py`, `web.py`, `static/index.html`, `__main__.py` + test tương ứng | `dsp.py`, `pipeline.py`, `scripts/evaluate.py` + test tương ứng |
 | Vì sao | A viết và chạy thử chính trên Windows | Bộ lọc là numpy thuần; máy B là nơi kiểm chương trình trên Ubuntu 24.04 |
 
 **Thứ tự để hai người không chờ nhau:**
@@ -62,7 +62,7 @@ python -m pytest -q
 **B — Ubuntu:**
 ```
 python3 --version                     # cần 3.13; nếu thấp hơn, cài python3.13 từ PPA deadsnakes
-sudo apt install git libportaudio2 python3.13-venv python3.13-tk   # libportaudio2 cho sounddevice, python3.13-tk cho --gui
+sudo apt install git libportaudio2 python3.13-venv   # libportaudio2 cho sounddevice
 ssh-keygen -t ed25519 -C "email-dang-ky-github@example.com"
 cat ~/.ssh/id_ed25519.pub             # dán vào GitHub → Settings → SSH and GPG keys → New SSH key
 git clone git@github.com:<tài-khoản>/<tên-repo>.git
@@ -139,7 +139,7 @@ Scope là tên module: `dsp`, `pipeline`, `audio`, `voice`, `actions`, `agent`, 
 - Mở file văn bản luôn ghi `encoding="utf-8"`. Mặc định của Windows không phải UTF-8, tiếng Việt sẽ lỗi.
 - Phần khác nhau theo hệ điều hành chỉ nằm ở bảng app trong `actions.py`: `WINDOWS_APPS` và `LINUX_APPS`, chọn bằng `sys.platform`. Bảng chỉ chứa đường dẫn tuyệt đối, không tra `PATH`. Thêm app vào bảng nào cũng phải hỏi người kia.
 - Test chỉ dùng tên app có ở cả 2 bảng (`notepad`, `calculator`). `Popen` và `webbrowser.open` luôn được thay bằng hàm giả.
-- Thư viện nặng hoặc có thể thiếu (`google.genai`, `tkinter`) chỉ import *bên trong hàm*. Nhờ vậy `python -m pytest -q` xanh trên cả 2 máy mà không cần màn hình.
+- Thư viện nặng hoặc có thể thiếu (`google.genai`) chỉ import *bên trong hàm*. Nhờ vậy `python -m pytest -q` xanh trên cả 2 máy mà không cần màn hình.
 - Test không được cần micro, loa, mạng hay API key.
 - Line ending do `.gitattributes` lo (LF cho mọi file văn bản), không cần chỉnh gì thêm.
 

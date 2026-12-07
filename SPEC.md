@@ -63,7 +63,7 @@ STT và chat là **2 bước riêng**, vì DeepSeek không nhận audio. Tách r
 | stream | Pipeline + tham số dùng chung + đo chỉ số; nối micro/loa bằng `sounddevice`; ghi WAV phiên; thu câu nói theo lượt; monitor bật/tắt | dsp | Pipeline, ghi WAV xong |
 | voice | STT bằng Gemini, transcript | stream | Xong (chỉ Gemini từ Task 23) |
 | agent | LangGraph StateGraph: DeepSeek chat + tools (DSP, ghi chú, mở app/web) + xác nhận bằng `interrupt()`, vòng hội thoại | voice | Xong |
-| web | Giao diện trình duyệt tùy chọn (`--web`, thay Tkinter từ 2026-12-07): chat, nút nói, y/n, thanh mức âm, spectrogram trực tiếp trước/sau lọc | agent | Chưa |
+| web | Giao diện trình duyệt tùy chọn (`--web`, thay Tkinter từ 2026-12-07): chat, nút nói, y/n, thanh mức âm, spectrogram trực tiếp trước/sau lọc | agent | Xong (Task 24–26) |
 
 ### dsp — các bộ lọc (thứ tự trong chuỗi)
 1. **Band-pass** (`BandPass`): Butterworth IIR bậc 4, dạng `sos`, mặc định 100–3800 Hz (dải chứa giọng nói). Dùng `scipy.signal.sosfilt` với state `zi` giữ giữa các khối, để không có tiếng "click" ở ranh giới khối. Không dùng `sosfiltfilt` vì nó cần cả tín hiệu tương lai.

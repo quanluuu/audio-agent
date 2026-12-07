@@ -8,7 +8,7 @@ Trợ lý giọng nói để học DSP và agent. Bạn nói (push-to-talk). Gi�
 pip install -r requirements.txt
 python -m voiceagent --list-devices      # xem số thiết bị
 python -m voiceagent [--input 1] [--output 3] [--monitor] [--all-filters]
-python -m voiceagent --gui               # cửa sổ Tkinter
+python -m voiceagent --web [--port 8765]  # giao diện trên trình duyệt (chỉ 127.0.0.1)
 python -m voiceagent --no-agent          # chỉ DSP, không cần key
 python -m pytest -q
 ```
